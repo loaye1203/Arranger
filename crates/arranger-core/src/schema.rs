@@ -64,3 +64,34 @@ pub fn describe() -> serde_json::Value {
         "scope": "V1 baseline on Windows: unified structured editing, paths/booleans, point/area text, shared PNG/JPEG, basic styles/clips, groups/pages, native recovery, SVG/PNG/PDF; macOS execution pending. See docs/LIMITATIONS.md"
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::describe;
+    use crate::command::{Command, Operation};
+    use serde::de::DeserializeOwned;
+    use serde_json::{Value, json};
+    use std::{collections::BTreeSet, fmt::Debug};
+
+    fn assert_schema_discloses_every_variant<T: DeserializeOwned + Debug>(definition: &str) {
+        let error = serde_json::from_value::<T>(json!({"type":"__discover__"}))
+            .expect_err("An unknown type must be rejected")
+            .to_string();
+        let registered: BTreeSet<_> = error.split("expected one of ").nth(1)
+            .expect("Serde reports the registered type tags")
+            .split('`').skip(1).step_by(2).collect();
+        let description = describe();
+        let declared: BTreeSet<_> = description["schema"]["$defs"][definition]["oneOf"]
+            .as_array().expect("Tagged variants have a schema list").iter()
+            .map(|variant: &Value| variant["properties"]["type"]["const"]
+                .as_str().expect("Each variant declares a type tag"))
+            .collect();
+        assert_eq!(registered, declared, "Update the API schema and Agent manual together");
+    }
+
+    #[test]
+    fn schema_lists_all_commands_and_operations() {
+        assert_schema_discloses_every_variant::<Command>("Command");
+        assert_schema_discloses_every_variant::<Operation>("Operation");
+    }
+}

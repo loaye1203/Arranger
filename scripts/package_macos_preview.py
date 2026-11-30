@@ -12,10 +12,13 @@ import sys
 import tempfile
 
 
+from agent_interface import copy_interface, verify_interface
+
+
 ROOT = Path(__file__).resolve().parents[1]
 HOME_PATH = Path.home().resolve()
-BUILD_NUMBER = "371"
-VERSION = "0.1.0"
+BUILD_NUMBER = "372"
+VERSION = "0.1.1"
 
 
 def run(*args, env=None):
@@ -58,7 +61,7 @@ def build(output, offline):
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise SystemExit("Run on an Apple Silicon Mac with Xcode Command Line Tools")
     output.mkdir(parents=True, exist_ok=True)
-    image = output / "Arranger-v0.1.0-preview.1-macos-arm64.dmg"
+    image = output / f"Arranger-v{VERSION}-preview.1-macos-arm64.dmg"
     if image.exists():
         raise FileExistsError(image)
     with tempfile.TemporaryDirectory(dir=output) as scratch:
@@ -91,6 +94,10 @@ def build(output, offline):
         runtime = binaries / "arranger-bin"
         launcher = binaries / "Arranger"
         shutil.copy2(binary, runtime)
+        copy_interface(ROOT / "docs", resources)
+        copy_interface(ROOT / "docs", stage)
+        verify_interface(resources, runtime)
+        verify_interface(stage)
         run("/usr/bin/clang", "-Os", "-Wall", "-Wextra", "-Werror",
             "-mmacosx-version-min=11.0", str(ROOT / "scripts/macos_app_launcher.c"),
             "-o", str(launcher))
@@ -133,7 +140,9 @@ def build(output, offline):
         (stage / "Applications").symlink_to("/Applications", target_is_directory=True)
         (stage / "Read Me.txt").write_text(
             "Drag Arranger.app to Applications. This preview uses an ad-hoc signature "
-            "and has not been notarized by Apple.\n", encoding="utf-8"
+            "and has not been notarized by Apple.\n"
+            "The agent interface manual and JSON Schema are beside the app and in Contents/Resources.\n",
+            encoding="utf-8"
         )
         demo = work / "demo"
         run(sys.executable, str(ROOT / "examples/v1_design.py"), str(demo))

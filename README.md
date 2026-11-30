@@ -3,9 +3,9 @@
 <p align="center"><strong>用毫米绘图，为多页文档排版。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/loaye1203/Arranger/releases/download/v0.1.0/Arranger-v0.1.0-windows-x64.zip"><strong>下载 0.1 原版 · Windows x64</strong></a>
-  · <a href="https://github.com/loaye1203/Arranger/releases/tag/v0.1.0">0.1 Release 与校验文件</a>
-  · <a href="https://github.com/loaye1203/Arranger/releases/download/v0.1.0/Arranger-v0.1.0-ocr-windows-x64.zip">离线 OCR 扩展版</a>
+  <a href="https://github.com/loaye1203/Arranger/releases/download/v0.1.1/Arranger-v0.1.1-windows-x64.zip"><strong>下载 0.1.1 · Windows x64</strong></a>
+  · <a href="https://github.com/loaye1203/Arranger/releases/tag/v0.1.1">0.1.1 Release 与校验文件</a>
+  · <a href="https://github.com/loaye1203/Arranger/releases/download/v0.1.0/Arranger-v0.1.0-ocr-windows-x64.zip">0.1.0 离线 OCR 扩展版</a>
   · <a href="#从源码构建">从源码构建</a>
 </p>
 
@@ -17,10 +17,10 @@ Arranger 是一款开源、本地运行的二维矢量编辑器。你可以直�
 
 编辑中的文件保存为 `.arranger`。需要交付时，可以导出 PDF、SVG、PNG，或在兼容范围内与 CorelDRAW 交换 CDR 14 / 21 文件。
 
-## 0.1 版本选择
+## 版本选择
 
-- **原版**是正式的 0.1 版本，适合矢量绘图、文字排版和多页编辑，使用页面顶部的默认下载入口。
-- **离线 OCR 扩展版**附带同版编辑器和独立的 OCR 工作台，用于从平面图片识别文字、转绘和按量拼版。Windows 扩展包内含模型和 Python 库，需要本机已有带 Tkinter 的 Python 3.14 x64。
+- **0.1.1 Windows x64** 便携版附带中文功能与接口手册，以及与程序内嵌清单一致的 JSON Schema。
+- **0.1.0** 原版与离线 OCR 扩展版都可从 [0.1.0 Release](https://github.com/loaye1203/Arranger/releases/tag/v0.1.0) 下载。OCR 扩展用于识别图中文字、转绘和按量拼版，扩展包内含模型和 Python 库，需要本机已有带 Tkinter 的 Python 3.14 x64。
 
 ## 图形、节点和文字
 
@@ -70,7 +70,13 @@ Arranger 是一款开源、本地运行的二维矢量编辑器。你可以直�
 2. 在「文件 → 打开」中选择 `samples/vector-study.arranger`，用底部的页码控件在两页之间切换。
 3. 修改一个对象，把自己的版本另存为 `.arranger`，再通过「导出 → PDF」输出两页。样稿目录附有对应的参考 PDF。
 
-当前提供 Windows x64 原版和离线 OCR 扩展版，Windows 程序未签名。Apple Silicon 的构建与打包脚本随源码提供，macOS 安装镜像待实机验收。
+Windows 程序未签名。Apple Silicon 的构建与打包脚本随源码提供，macOS 安装镜像待实机验收。
+
+## Agent 操作接口
+
+解压后，在 `arranger.exe` 和 `arranger-headless.exe` 旁边打开 [AGENT_INTERFACE_MANUAL.md](docs/AGENT_INTERFACE_MANUAL.md)，按功能查找请求命令、编辑操作和桌面没有对应按钮的能力。`api-v1.schema.json` 是机器可读的接口清单。在 PowerShell 运行 `.\arranger-headless.exe describe` 可读取当前程序内嵌的清单。
+
+新增或变更后台命令、编辑操作、参数或独立入口时，请在同一次变更中更新 [手册](docs/AGENT_INTERFACE_MANUAL.md) 和 [JSON Schema](docs/api-v1.schema.json)。发布脚本会核对手册的命令与操作目录，以及随包 Schema 与程序 `describe` 的一致性。
 
 ## 从源码构建
 
@@ -86,7 +92,7 @@ cargo run --locked -p arranger -- describe
 
 只构建命令行版可运行 `cargo build --release --locked -p arranger --no-default-features`。首次运行测试前在仓库根目录创建 `artifacts`，再执行 `cargo test --workspace --locked`。部分文字测试需要测试名称指定的系统字体。
 
-[命令协议](https://github.com/loaye1203/Arranger/blob/main/docs/API.md) · [JSON Schema](https://github.com/loaye1203/Arranger/blob/main/docs/api-v1.schema.json) · [测试样本说明](https://github.com/loaye1203/Arranger/blob/main/docs/TEST_FIXTURES.md) · [问题反馈](https://github.com/loaye1203/Arranger/issues)
+[功能与接口手册](docs/AGENT_INTERFACE_MANUAL.md) · [命令协议](https://github.com/loaye1203/Arranger/blob/main/docs/API.md) · [JSON Schema](https://github.com/loaye1203/Arranger/blob/main/docs/api-v1.schema.json) · [测试样本说明](https://github.com/loaye1203/Arranger/blob/main/docs/TEST_FIXTURES.md) · [问题反馈](https://github.com/loaye1203/Arranger/issues)
 
 ## 许可证
 

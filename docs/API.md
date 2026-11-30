@@ -1,6 +1,6 @@
 # Arranger command protocol
 
-`arranger describe` lists the compiled capabilities. The request envelope and command parameters are defined in the [version 1 JSON Schema](api-v1.schema.json).
+`arranger describe` lists the compiled capabilities. For a capability index including operations available through the backend, see the [agent interface manual](AGENT_INTERFACE_MANUAL.md). The request envelope and command parameters are defined in the [version 1 JSON Schema](api-v1.schema.json).
 
 `arranger run REQUESTS.jsonl` executes one UTF-8 JSON request per line and writes one JSON response per line. Pass `-` to read from standard input. Requests use the following envelope.
 

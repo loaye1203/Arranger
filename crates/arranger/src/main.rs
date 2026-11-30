@@ -6,7 +6,7 @@ use std::{fs, io::{self, BufRead, Read, Write}, path::{Path, PathBuf}, sync::Arc
 
 fn absolute(path: &str) -> io::Result<PathBuf> { Ok(std::path::absolute(path)?) }
 fn help() {
-    println!("Arranger 0.1.0 — minimum editing loop\n\narranger describe\narranger run [REQUESTS.jsonl|-] [--keep-going]\narranger serve --endpoint FILE [--open FILE]\narranger gui [--open FILE] [--endpoint FILE] [--data-dir DIR]\narranger send ENDPOINT REQUEST.json\narranger stop ENDPOINT [--discard]\n\nAll mutations use protocol version 1. See docs/API.md.");
+    println!("Arranger {} — minimum editing loop\n\narranger describe\narranger run [REQUESTS.jsonl|-] [--keep-going]\narranger serve --endpoint FILE [--open FILE]\narranger gui [--open FILE] [--endpoint FILE] [--data-dir DIR]\narranger send ENDPOINT REQUEST.json\narranger stop ENDPOINT [--discard]\n\nAll mutations use protocol version 1. See docs/API.md.", env!("CARGO_PKG_VERSION"));
 }
 fn option(args: &[String], key: &str) -> Option<String> { args.windows(2).find(|v| v[0] == key).map(|v| v[1].clone()) }
 fn initial(service: &Service, open: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
