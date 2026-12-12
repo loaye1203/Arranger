@@ -22,6 +22,11 @@ eframe = { version = "=0.37.0", default-features = false, features = ["default_f
 name = "arranger"
 path = "src/main.rs"
 
+# Console-free launcher for shortcuts and file associations (see src/launcher.rs).
+[[bin]]
+name = "arranger-desktop"
+path = "src/launcher.rs"
+
 # Reuse the exact AppKit bindings already pinned and cached for winit.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "=0.6.5", optional = true }

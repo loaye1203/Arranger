@@ -1,67 +1,217 @@
 use super::*;
 use arranger_core::Style;
 
-pub(super) fn button(ui:&mut egui::Ui,widgets:&mut BTreeMap<String,Value>,key:&str,label:&str,enabled:bool)->bool{
-    let response=ui.add_enabled(enabled,egui::Button::new(label));record_widget!(widgets,key.into(),rect(response.rect));response.clicked()
+pub(super) fn button(
+    ui: &mut egui::Ui,
+    widgets: &mut BTreeMap<String, Value>,
+    key: &str,
+    label: &str,
+    enabled: bool,
+) -> bool {
+    let response = ui.add_enabled(enabled, egui::Button::new(label));
+    record_widget!(widgets, key.into(), rect(response.rect));
+    response.clicked()
 }
-fn color_value(value:&str)->Color32 {
-    let [r,g,b,a]=arranger_core::paint::parse(value).map(|p|p.rgba()).unwrap_or([59,130,246,255]);Color32::from_rgba_unmultiplied(r,g,b,a)
+fn color_value(value: &str) -> Color32 {
+    let [r, g, b, a] = arranger_core::paint::parse(value).map(|p| p.rgba()).unwrap_or([59, 130, 246, 255]);
+    Color32::from_rgba_unmultiplied(r, g, b, a)
 }
-fn style_controls(ui:&mut egui::Ui,style:&mut Style,zh:bool,widgets:&mut BTreeMap<String,Value>)->bool {
-    let mut changed=false;
-    for (key,label,value) in [("fill",tr(zh,"填充","Fill"),&mut style.fill),("stroke",tr(zh,"描边","Stroke"),&mut style.stroke)] {
-        ui.horizontal(|ui|{
-            ui.label(label);let mut color=color_value(value);let r=ui.color_edit_button_srgba(&mut color);record_widget!(widgets,format!("{key}_color"),rect(r.rect));
-            if r.changed(){let [r,g,b,a]=color.to_srgba_unmultiplied();*value=if a==255{format!("#{r:02x}{g:02x}{b:02x}")}else{format!("#{r:02x}{g:02x}{b:02x}{a:02x}")};changed=true;}
-            let r=ui.add(egui::TextEdit::singleline(value).desired_width(86.));record_widget!(widgets,key.into(),rect(r.rect));changed|=r.changed();
-            let mut none=value=="none";let r=ui.checkbox(&mut none,tr(zh,"无","None"));record_widget!(widgets,format!("{key}_none"),rect(r.rect));if r.changed(){*value=if none{"none".into()}else{"#344054".into()};changed=true;}
+fn style_controls(ui: &mut egui::Ui, style: &mut Style, zh: bool, widgets: &mut BTreeMap<String, Value>) -> bool {
+    let mut changed = false;
+    for (key, label, value) in
+        [("fill", tr(zh, "填充", "Fill"), &mut style.fill), ("stroke", tr(zh, "描边", "Stroke"), &mut style.stroke)]
+    {
+        ui.horizontal(|ui| {
+            ui.label(label);
+            let mut color = color_value(value);
+            let r = ui.color_edit_button_srgba(&mut color);
+            record_widget!(widgets, format!("{key}_color"), rect(r.rect));
+            if r.changed() {
+                let [r, g, b, a] = color.to_srgba_unmultiplied();
+                *value =
+                    if a == 255 { format!("#{r:02x}{g:02x}{b:02x}") } else { format!("#{r:02x}{g:02x}{b:02x}{a:02x}") };
+                changed = true;
+            }
+            let r = ui.add(egui::TextEdit::singleline(value).desired_width(86.));
+            record_widget!(widgets, key.into(), rect(r.rect));
+            changed |= r.changed();
+            let mut none = value == "none";
+            let r = ui.checkbox(&mut none, tr(zh, "无", "None"));
+            record_widget!(widgets, format!("{key}_none"), rect(r.rect));
+            if r.changed() {
+                *value = if none { "none".into() } else { "#344054".into() };
+                changed = true;
+            }
         });
     }
-    let more=ui.collapsing(tr(zh,"更多外观","More appearance"),|ui|{
-    ui.horizontal(|ui|{ui.label(tr(zh,"线宽 / mm","Stroke / mm"));let r=ui.add(egui::DragValue::new(&mut style.stroke_width_mm).speed(0.1).range(0. ..=100.));record_widget!(widgets,"stroke_width".into(),rect(r.rect));changed|=r.changed();});
-    ui.horizontal(|ui|{ui.label(tr(zh,"不透明度","Opacity"));let r=ui.add(egui::Slider::new(&mut style.opacity,0. ..=1.));record_widget!(widgets,"opacity".into(),rect(r.rect));changed|=r.changed();});
-    });record_widget!(widgets,"appearance-more".into(),rect(more.header_response.rect));
-    ui.horizontal(|ui|{for color in ["#1d2939","#ffffff","#3976e8","#ee635b","#f6bc43","#2b9c7c"] {
-        let r=ui.add(egui::Button::new("").fill(color_value(color)).min_size(Vec2::splat(23.)));record_widget!(widgets,format!("swatch-{}",color.trim_start_matches('#')),rect(r.rect));if r.clicked(){style.fill=color.into();changed=true;}
-    }});changed
+    let more = ui.collapsing(tr(zh, "更多外观", "More appearance"), |ui| {
+        ui.horizontal(|ui| {
+            ui.label(tr(zh, "线宽 / mm", "Stroke / mm"));
+            let r = ui.add(egui::DragValue::new(&mut style.stroke_width_mm).speed(0.1).range(0. ..=100.));
+            record_widget!(widgets, "stroke_width".into(), rect(r.rect));
+            changed |= r.changed();
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr(zh, "不透明度", "Opacity"));
+            let r = ui.add(egui::Slider::new(&mut style.opacity, 0. ..=1.));
+            record_widget!(widgets, "opacity".into(), rect(r.rect));
+            changed |= r.changed();
+        });
+    });
+    record_widget!(widgets, "appearance-more".into(), rect(more.header_response.rect));
+    ui.horizontal(|ui| {
+        for color in ["#1d2939", "#ffffff", "#3976e8", "#ee635b", "#f6bc43", "#2b9c7c"] {
+            let r = ui.add(egui::Button::new("").fill(color_value(color)).min_size(Vec2::splat(23.)));
+            record_widget!(widgets, format!("swatch-{}", color.trim_start_matches('#')), rect(r.rect));
+            if r.clicked() {
+                style.fill = color.into();
+                changed = true;
+            }
+        }
+    });
+    changed
 }
 impl App {
-    fn inspector_edit_actions(&mut self,ui:&mut egui::Ui,snapshot:&Snapshot,widgets:&mut BTreeMap<String,Value>)->(bool,bool){
-        let Some(id)=self.selected.clone()else{return(false,false)};
-        let Ok(object)=snapshot.document.object(&id)else{return(false,false)};
-        if self.editor.as_ref().is_none_or(|e|e.id!=id||e.revision!=snapshot.revision&&!e.dirty){self.editor=Some(Editor::new(&snapshot.document,object,snapshot.revision));}
-        let zh=self.chinese;
-        let hint=if self.error{self.ui_message()}else if self.inline_text.is_some(){tr(zh,"文字编辑中 · 完成文字或切换工具结束","Editing text · Finish text or switch tools to finish")}else if self.editor.as_ref().is_some_and(|e|e.text_dirty){tr(zh,"文字实时预览 · 离开输入时保存修改","Live text preview · finish by clicking outside")}else if self.editor.as_ref().is_some_and(|e|e.dirty){tr(zh,"属性更改尚未应用","Changes not applied")}else{tr(zh,"属性与文档一致","Properties match the document")}.to_owned();
-        let mut apply=false;let mut reload=false;
-        let panel=egui::Panel::bottom("inspector-edit-actions").exact_size(66.).resizable(false).frame(frame(Color32::WHITE,0,0)).show(ui,|ui|{
-            ui.spacing_mut().item_spacing.y=3.;ui.add_space(3.);ui.separator();
-            self.editor_actions=ui.add_enabled_ui(!object.locked&&!snapshot.busy,|ui|ui.horizontal(|ui|{
-                apply=button(ui,widgets,"apply",tr(zh,"应用更改","Apply"),true);reload=button(ui,widgets,"reload",tr(zh,"恢复数值","Reload"),true);
-            })).inner.response.rect;
-            ui.add(egui::Label::new(egui::RichText::new(&hint).small().color(if self.error{Color32::from_rgb(182,50,57)}else{MUTED})).truncate()).on_hover_text(&hint);
-        });record_widget!(widgets,"inspector-actions".into(),rect(panel.response.rect));(apply,reload)
+    fn inspector_edit_actions(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        widgets: &mut BTreeMap<String, Value>,
+    ) -> (bool, bool) {
+        let Some(id) = self.selected.clone() else { return (false, false) };
+        let Ok(object) = snapshot.document.object(&id) else { return (false, false) };
+        if self.editor.as_ref().is_none_or(|e| e.id != id || e.revision != snapshot.revision && !e.dirty) {
+            self.editor = Some(Editor::new(&snapshot.document, object, snapshot.revision));
+        }
+        let zh = self.chinese;
+        let hint = if self.error {
+            self.ui_message()
+        } else if self.inline_text.is_some() {
+            tr(zh, "文字编辑中 · 完成文字或切换工具结束", "Editing text · Finish text or switch tools to finish")
+        } else if self.editor.as_ref().is_some_and(|e| e.text_dirty) {
+            tr(zh, "文字实时预览 · 离开输入时保存修改", "Live text preview · finish by clicking outside")
+        } else if self.editor.as_ref().is_some_and(|e| e.dirty) {
+            tr(zh, "属性更改尚未应用", "Changes not applied")
+        } else {
+            tr(zh, "属性与文档一致", "Properties match the document")
+        }
+        .to_owned();
+        let mut apply = false;
+        let mut reload = false;
+        let panel = egui::Panel::bottom("inspector-edit-actions")
+            .exact_size(66.)
+            .resizable(false)
+            .frame(frame(Color32::WHITE, 0, 0))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 3.;
+                ui.add_space(3.);
+                ui.separator();
+                self.editor_actions = ui
+                    .add_enabled_ui(!object.locked && !snapshot.busy, |ui| {
+                        ui.horizontal(|ui| {
+                            apply = button(ui, widgets, "apply", tr(zh, "应用更改", "Apply"), true);
+                            reload = button(ui, widgets, "reload", tr(zh, "恢复数值", "Reload"), true);
+                        })
+                    })
+                    .inner
+                    .response
+                    .rect;
+                ui.add(
+                    egui::Label::new(egui::RichText::new(&hint).small().color(if self.error {
+                        Color32::from_rgb(182, 50, 57)
+                    } else {
+                        MUTED
+                    }))
+                    .truncate(),
+                )
+                .on_hover_text(&hint);
+            });
+        record_widget!(widgets, "inspector-actions".into(), rect(panel.response.rect));
+        (apply, reload)
     }
-    pub(super) fn inspector(&mut self,ui:&mut egui::Ui,snapshot:&Snapshot,widgets:&mut BTreeMap<String,Value>){
-        self.text_properties=Rect::NOTHING;
-        let zh=self.chinese;let doc=&snapshot.document;
-        ui.horizontal(|ui|{for (tab,label) in [tr(zh,"属性","Properties"),tr(zh,"页面","Page"),tr(zh,"列表","Objects")].into_iter().enumerate(){let r=ui.add(egui::Button::new(egui::RichText::new(label).size(15.).strong()).frame(false));if self.inspector_tab==tab{ui.painter().line_segment([r.rect.left_bottom(),r.rect.right_bottom()],egui::Stroke::new(2.,ACCENT));}record_widget!(widgets,format!("inspector-{tab}"),rect(r.rect));if r.clicked(){self.inspector_tab=tab;}}});ui.separator();
+    pub(super) fn inspector(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot, widgets: &mut BTreeMap<String, Value>) {
+        self.text_properties = Rect::NOTHING;
+        let zh = self.chinese;
+        let doc = &snapshot.document;
+        ui.horizontal(|ui| {
+            for (tab, label) in [tr(zh, "属性", "Properties"), tr(zh, "页面", "Page"), tr(zh, "列表", "Objects")]
+                .into_iter()
+                .enumerate()
+            {
+                let r = ui.add(egui::Button::new(egui::RichText::new(label).size(15.).strong()).frame(false));
+                if self.inspector_tab == tab {
+                    ui.painter()
+                        .line_segment([r.rect.left_bottom(), r.rect.right_bottom()], egui::Stroke::new(2., ACCENT));
+                }
+                record_widget!(widgets, format!("inspector-{tab}"), rect(r.rect));
+                if r.clicked() {
+                    self.inspector_tab = tab;
+                }
+            }
+        });
+        ui.separator();
         let tree_rows = if self.inspector_tab == 0 {
             doc.objects.iter().filter(|o| o.on_canvas(&self.page)).take(4).count()
-        } else { 0 };
+        } else {
+            0
+        };
         if tree_rows > 0 {
-            let row=ui.spacing().interact_size.y.max(ui.text_style_height(&egui::TextStyle::Body)+2.*ui.spacing().button_padding.y);
-            let height=(42.+tree_rows as f32*(row+ui.spacing().item_spacing.y)).min(185.).min(ui.available_height()*0.32);
-            let tree=egui::Panel::bottom("inspector-object-tree").exact_size(height).resizable(false).frame(frame(Color32::WHITE,0,0)).show(ui,|ui|{if doc.objects.len()>200{self.inline_objects(ui,snapshot,widgets);}else{egui::ScrollArea::vertical().id_salt("inline-object-tree").auto_shrink([false,false]).show(ui,|ui|self.inline_objects(ui,snapshot,widgets));}});record_widget!(widgets,"inspector-tree".into(),rect(tree.response.rect));
+            let row = ui
+                .spacing()
+                .interact_size
+                .y
+                .max(ui.text_style_height(&egui::TextStyle::Body) + 2. * ui.spacing().button_padding.y);
+            let height = (42. + tree_rows as f32 * (row + ui.spacing().item_spacing.y))
+                .min(185.)
+                .min(ui.available_height() * 0.32);
+            let tree = egui::Panel::bottom("inspector-object-tree")
+                .exact_size(height)
+                .resizable(false)
+                .frame(frame(Color32::WHITE, 0, 0))
+                .show(ui, |ui| {
+                    if doc.objects.len() > 200 {
+                        self.inline_objects(ui, snapshot, widgets);
+                    } else {
+                        egui::ScrollArea::vertical()
+                            .id_salt("inline-object-tree")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| self.inline_objects(ui, snapshot, widgets));
+                    }
+                });
+            record_widget!(widgets, "inspector-tree".into(), rect(tree.response.rect));
         }
-        self.editor_actions=Rect::NOTHING;
-        let(apply,reload)=if self.inspector_tab==0{self.inspector_edit_actions(ui,snapshot,widgets)}else{(false,false)};
-        record_widget!(widgets,"inspector-properties".into(),rect(ui.available_rect_before_wrap()));
-        if self.inspector_tab==2&&doc.objects.len()>200{
-            ui.heading(tr(zh,"对象列表","Objects"));ui.label(tr(zh,"Shift 点选可多选","Shift-click to select more"));
-            if self.selection.len()>1&&button(ui,widgets,"list_group",tr(zh,"编组所选对象","Group selection"),!snapshot.busy){self.edit_action(ui.ctx(),snapshot,"group");}
-            if button(ui,widgets,"list_unlock",tr(zh,"解锁所选对象","Unlock selection"),!self.selection.is_empty()&&!snapshot.busy){self.edit_action(ui.ctx(),snapshot,"unlock");}
-            if button(ui,widgets,"list_show",tr(zh,"显示所选对象","Show selection"),!self.selection.is_empty()&&!snapshot.busy){self.edit_action(ui.ctx(),snapshot,"show");}
-            self.virtual_objects(ui,snapshot,widgets,false);return;
+        self.editor_actions = Rect::NOTHING;
+        let (apply, reload) =
+            if self.inspector_tab == 0 { self.inspector_edit_actions(ui, snapshot, widgets) } else { (false, false) };
+        record_widget!(widgets, "inspector-properties".into(), rect(ui.available_rect_before_wrap()));
+        if self.inspector_tab == 2 && doc.objects.len() > 200 {
+            ui.heading(tr(zh, "对象列表", "Objects"));
+            ui.label(tr(zh, "Shift 点选可多选", "Shift-click to select more"));
+            if self.selection.len() > 1
+                && button(ui, widgets, "list_group", tr(zh, "编组所选对象", "Group selection"), !snapshot.busy)
+            {
+                self.edit_action(ui.ctx(), snapshot, "group");
+            }
+            if button(
+                ui,
+                widgets,
+                "list_unlock",
+                tr(zh, "解锁所选对象", "Unlock selection"),
+                !self.selection.is_empty() && !snapshot.busy,
+            ) {
+                self.edit_action(ui.ctx(), snapshot, "unlock");
+            }
+            if button(
+                ui,
+                widgets,
+                "list_show",
+                tr(zh, "显示所选对象", "Show selection"),
+                !self.selection.is_empty() && !snapshot.busy,
+            ) {
+                self.edit_action(ui.ctx(), snapshot, "show");
+            }
+            self.virtual_objects(ui, snapshot, widgets, false);
+            return;
         }
         egui::ScrollArea::vertical().id_salt("inspector-scroll").auto_shrink([false,false]).show(ui,|ui|{
             match self.inspector_tab {
@@ -152,76 +302,257 @@ impl App {
                 }
             }
         });
-        if apply{self.apply_editor(snapshot);if !self.error{self.end_text_input(ui.ctx());}}if reload{self.editor=None;self.end_text_input(ui.ctx());self.error=false;self.message="Ready".into();}
+        if apply {
+            self.apply_editor(snapshot);
+            if !self.error {
+                self.end_text_input(ui.ctx());
+            }
+        }
+        if reload {
+            self.editor = None;
+            self.end_text_input(ui.ctx());
+            self.error = false;
+            self.message = "Ready".into();
+        }
     }
-    pub(super) fn context_menu(&mut self,ui:&mut egui::Ui,snapshot:&Snapshot,widgets:&mut BTreeMap<String,Value>){
-        let zh=self.chinese;let selected=!self.selection.is_empty();let text=self.text_command_target(ui.ctx()).is_some();let editable=selected&&!snapshot.busy&&!text;
-        let group=self.selection.iter().any(|id|snapshot.document.object(id).is_ok_and(|o|matches!(o.geometry,Geometry::Group)));
-        for (key,zh_label,en_label,enabled) in [
-            ("cut","剪切","Cut",!snapshot.busy&&(text||selected)),("copy","复制","Copy",!snapshot.busy&&(text||selected)),("paste","粘贴","Paste",!snapshot.busy),("duplicate","再制一份","Duplicate",editable),("delete","删除","Delete",editable),
-            ("group","编组","Group",editable&&self.selection.len()>1),("ungroup","解组","Ungroup",editable&&group),
-            ("front","置于顶层","Bring to front",editable),("back","置于底层","Send to back",editable),
-            ("lock","锁定","Lock",editable),("unlock","解锁","Unlock",editable),("hide","隐藏","Hide",editable),("show","显示","Show",editable),("all","全选","Select all",true)] {
-            if matches!(key,"group"|"front"|"all"){ui.separator();}
-            if button(ui,widgets,&format!("ctx-{key}"),tr(zh,zh_label,en_label),enabled){self.edit_action(ui.ctx(),snapshot,key);ui.close();}
+    pub(super) fn context_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &Snapshot,
+        widgets: &mut BTreeMap<String, Value>,
+    ) {
+        let zh = self.chinese;
+        let selected = !self.selection.is_empty();
+        let text = self.text_command_target(ui.ctx()).is_some();
+        let editable = selected && !snapshot.busy && !text;
+        let group = self
+            .selection
+            .iter()
+            .any(|id| snapshot.document.object(id).is_ok_and(|o| matches!(o.geometry, Geometry::Group)));
+        for (key, zh_label, en_label, enabled) in [
+            ("cut", "剪切", "Cut", !snapshot.busy && (text || selected)),
+            ("copy", "复制", "Copy", !snapshot.busy && (text || selected)),
+            ("paste", "粘贴", "Paste", !snapshot.busy),
+            ("duplicate", "再制一份", "Duplicate", editable),
+            ("delete", "删除", "Delete", editable),
+            ("group", "编组", "Group", editable && self.selection.len() > 1),
+            ("ungroup", "解组", "Ungroup", editable && group),
+            ("front", "置于顶层", "Bring to front", editable),
+            ("back", "置于底层", "Send to back", editable),
+            ("lock", "锁定", "Lock", editable),
+            ("unlock", "解锁", "Unlock", editable),
+            ("hide", "隐藏", "Hide", editable),
+            ("show", "显示", "Show", editable),
+            ("all", "全选", "Select all", true),
+        ] {
+            if matches!(key, "group" | "front" | "all") {
+                ui.separator();
+            }
+            if button(ui, widgets, &format!("ctx-{key}"), tr(zh, zh_label, en_label), enabled) {
+                self.edit_action(ui.ctx(), snapshot, key);
+                ui.close();
+            }
         }
         ui.separator();
-        if button(ui,widgets,"ctx-to_curves",editing::curves_label(zh),editable){self.edit_action(ui.ctx(),snapshot,"to_curves");ui.close();}
+        if button(ui, widgets, "ctx-to_curves", editing::curves_label(zh), editable) {
+            self.edit_action(ui.ctx(), snapshot, "to_curves");
+            ui.close();
+        }
     }
-    pub(super) fn keyboard(&mut self,ctx:&egui::Context,snapshot:&Snapshot){
-        if self.dialog.is_some()||self.quit_prompt{return;}
-        use egui::{Key,Modifiers};
-        let shortcut=|key,shift|ctx.input_mut(|i|i.consume_key(Modifiers{shift,command:true,..Default::default()},key));
-        #[cfg(target_os="macos")]
-        if consume_mac_curves(ctx){if self.inline_text.is_none()&&!ctx.text_edit_focused(){self.edit_action(ctx,snapshot,"to_curves");}return;}
-        for (key,shift,action) in [(Key::S,true,"save_as"),(Key::S,false,"save"),(Key::O,false,"open"),(Key::N,false,"new")] {if shortcut(key,shift){self.file_action(snapshot,action);return;}}
-        #[cfg(not(target_os="macos"))]
-        if shortcut(Key::W,false){self.request_close(ctx,false);return;}
-        if self.text_escape(ctx){return;}
-        if shortcut(Key::P,false){self.file_action(snapshot,"print");return;}
-        if shortcut(Key::Enter,false){if self.inline_text.is_some(){self.finish_text(ctx,snapshot);}else{self.apply_editor(snapshot);if !self.error{self.command_focus=None;ctx.memory_mut(|m|m.stop_text_input());}}return;}
-        if self.inline_text.is_none()&&self.editor.as_ref().is_some_and(|e|e.text_dirty)&&ctx.input(|i|i.key_pressed(Key::Tab)){self.commit_text(snapshot);self.text_field=None;}
+    pub(super) fn keyboard(&mut self, ctx: &egui::Context, snapshot: &Snapshot) {
+        if self.dialog.is_some() || self.quit_prompt {
+            return;
+        }
+        use egui::{Key, Modifiers};
+        let shortcut = |key, shift| {
+            ctx.input_mut(|i| i.consume_key(Modifiers { shift, command: true, ..Default::default() }, key))
+        };
+        #[cfg(target_os = "macos")]
+        if consume_mac_curves(ctx) {
+            if self.inline_text.is_none() && !ctx.text_edit_focused() {
+                self.edit_action(ctx, snapshot, "to_curves");
+            }
+            return;
+        }
+        for (key, shift, action) in
+            [(Key::S, true, "save_as"), (Key::S, false, "save"), (Key::O, false, "open"), (Key::N, false, "new")]
+        {
+            if shortcut(key, shift) {
+                self.file_action(snapshot, action);
+                return;
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        if shortcut(Key::W, false) {
+            self.request_close(ctx, false);
+            return;
+        }
+        if self.text_escape(ctx) {
+            return;
+        }
+        if shortcut(Key::P, false) {
+            self.file_action(snapshot, "print");
+            return;
+        }
+        if shortcut(Key::Enter, false) {
+            if self.inline_text.is_some() {
+                self.finish_text(ctx, snapshot);
+            } else {
+                self.apply_editor(snapshot);
+                if !self.error {
+                    self.command_focus = None;
+                    ctx.memory_mut(|m| m.stop_text_input());
+                }
+            }
+            return;
+        }
+        if self.inline_text.is_none()
+            && self.editor.as_ref().is_some_and(|e| e.text_dirty)
+            && ctx.input(|i| i.key_pressed(Key::Tab))
+        {
+            self.commit_text(snapshot);
+            self.text_field = None;
+        }
         // The edit session owns keys even while the platform temporarily
         // changes IME/focus ownership. Never delete the text object on a
         // Backspace intended for its content.
-        if self.inline_text.is_some()||ctx.text_edit_focused(){return;}
+        if self.inline_text.is_some() || ctx.text_edit_focused() {
+            return;
+        }
         // Do not consume macOS Cmd+Q (Quit), or keys owned by a text editor.
-        #[cfg(not(target_os="macos"))]
-        if shortcut(Key::Q,false){self.edit_action(ctx,snapshot,"to_curves");return;}
-        let events=ctx.input(|i|i.events.clone());for event in events {match event {
-            egui::Event::Copy=>{self.edit_action(ctx,snapshot,"copy");return;},egui::Event::Cut=>{self.edit_action(ctx,snapshot,"cut");return;},egui::Event::Paste(text)=>{self.paste_text(snapshot,&text);return;},_=>{}
-        }}
-        for (key,shift,action) in [(Key::Z,true,"redo"),(Key::Z,false,"undo"),(Key::Y,false,"redo"),(Key::G,true,"ungroup"),(Key::G,false,"group"),(Key::D,false,"duplicate"),(Key::A,false,"all")] {if shortcut(key,shift){self.edit_action(ctx,snapshot,action);return;}}
-        if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Delete)||i.consume_key(Modifiers::NONE,Key::Backspace)){self.edit_action(ctx,snapshot,"delete");return;}
-        if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Escape)){if self.gesture.take().is_some(){return;}if !self.pen.is_empty(){self.pen.clear();}else if self.tool!=Tool::Select{self.tool=Tool::Select;}else if self.selection_mode==selection::Mode::Rotate{self.selection_mode=selection::Mode::Scale;}else{self.set_selection(vec![]);}return;}
-        if self.tool==Tool::Pen&&ctx.input_mut(|i|i.consume_key(Modifiers::NONE,Key::Enter)){self.finish_pen(snapshot,false);return;}
-        for (key,tool) in [(Key::V,Tool::Select),(Key::A,Tool::Nodes),(Key::H,Tool::Pan),(Key::R,Tool::Rect),(Key::E,Tool::Ellipse),(Key::L,Tool::Line),(Key::P,Tool::Pen),(Key::T,Tool::Text)] {if ctx.input_mut(|i|i.consume_key(Modifiers::NONE,key)){self.tool=tool;self.gesture=None;self.selection_mode=Default::default();self.rotation_center=None;}}
-        if !snapshot.busy&&!self.selection.is_empty(){for (key,dx,dy) in [(Key::ArrowLeft,-1.,0.),(Key::ArrowRight,1.,0.),(Key::ArrowUp,0.,-1.),(Key::ArrowDown,0.,1.)] {
-            let step=if ctx.input(|i|i.modifiers.shift){10.}else{1.};if ctx.input(|i|i.key_pressed(key)){self.operations(snapshot,editing::translate(&snapshot.document,&self.selection,dx*step,dy*step));break;}
-        }}
+        #[cfg(not(target_os = "macos"))]
+        if shortcut(Key::Q, false) {
+            self.edit_action(ctx, snapshot, "to_curves");
+            return;
+        }
+        let events = ctx.input(|i| i.events.clone());
+        for event in events {
+            match event {
+                egui::Event::Copy => {
+                    self.edit_action(ctx, snapshot, "copy");
+                    return;
+                }
+                egui::Event::Cut => {
+                    self.edit_action(ctx, snapshot, "cut");
+                    return;
+                }
+                egui::Event::Paste(text) => {
+                    self.paste_text(snapshot, &text);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        for (key, shift, action) in [
+            (Key::Z, true, "redo"),
+            (Key::Z, false, "undo"),
+            (Key::Y, false, "redo"),
+            (Key::G, true, "ungroup"),
+            (Key::G, false, "group"),
+            (Key::D, false, "duplicate"),
+            (Key::A, false, "all"),
+        ] {
+            if shortcut(key, shift) {
+                self.edit_action(ctx, snapshot, action);
+                return;
+            }
+        }
+        if ctx.input_mut(|i| {
+            i.consume_key(Modifiers::NONE, Key::Delete) || i.consume_key(Modifiers::NONE, Key::Backspace)
+        }) {
+            self.edit_action(ctx, snapshot, "delete");
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            if self.gesture.take().is_some() {
+                return;
+            }
+            if !self.pen.is_empty() {
+                self.pen.clear();
+            } else if self.tool != Tool::Select {
+                self.tool = Tool::Select;
+            } else if self.selection_mode == selection::Mode::Rotate {
+                self.selection_mode = selection::Mode::Scale;
+            } else {
+                self.set_selection(vec![]);
+            }
+            return;
+        }
+        if self.tool == Tool::Pen && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            self.finish_pen(snapshot, false);
+            return;
+        }
+        for (key, tool) in [
+            (Key::V, Tool::Select),
+            (Key::A, Tool::Nodes),
+            (Key::H, Tool::Pan),
+            (Key::R, Tool::Rect),
+            (Key::E, Tool::Ellipse),
+            (Key::L, Tool::Line),
+            (Key::P, Tool::Pen),
+            (Key::T, Tool::Text),
+        ] {
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+                self.tool = tool;
+                self.gesture = None;
+                self.selection_mode = Default::default();
+                self.rotation_center = None;
+            }
+        }
+        if !snapshot.busy && !self.selection.is_empty() {
+            for (key, dx, dy) in [
+                (Key::ArrowLeft, -1., 0.),
+                (Key::ArrowRight, 1., 0.),
+                (Key::ArrowUp, 0., -1.),
+                (Key::ArrowDown, 0., 1.),
+            ] {
+                let step = if ctx.input(|i| i.modifiers.shift) { 10. } else { 1. };
+                if ctx.input(|i| i.key_pressed(key)) {
+                    self.operations(
+                        snapshot,
+                        editing::translate(&snapshot.document, &self.selection, dx * step, dy * step),
+                    );
+                    break;
+                }
+            }
+        }
     }
 }
 
 // egui logical matching permits extra Shift: consume the more specific
 // macOS outline shortcut before the generic Cmd+O file action.
-#[cfg(any(target_os="macos",test))]
-fn consume_mac_curves(ctx:&egui::Context)->bool {
-    ctx.input_mut(|i|i.consume_key(egui::Modifiers{command:true,shift:true,..Default::default()},egui::Key::O))
+#[cfg(any(target_os = "macos", test))]
+fn consume_mac_curves(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers { command: true, shift: true, ..Default::default() }, egui::Key::O))
 }
 
 #[cfg(test)]
 mod shortcut_tests {
     use super::*;
     #[test]
-    fn mac_outline_consumes_shift_o_before_open_and_leaves_open_and_quit_alone(){
-        for (key,shift,outline,open) in [(egui::Key::O,true,true,false),(egui::Key::O,false,false,true),(egui::Key::Q,false,false,false)] {
-            let ctx=egui::Context::default();let mods=egui::Modifiers{mac_cmd:true,command:true,shift,..Default::default()};
-            let input=egui::RawInput{events:vec![egui::Event::Key{key,physical_key:Some(key),pressed:true,repeat:false,modifiers:mods}],..Default::default()};
+    fn mac_outline_consumes_shift_o_before_open_and_leaves_open_and_quit_alone() {
+        for (key, shift, outline, open) in
+            [(egui::Key::O, true, true, false), (egui::Key::O, false, false, true), (egui::Key::Q, false, false, false)]
+        {
+            let ctx = egui::Context::default();
+            let mods = egui::Modifiers { mac_cmd: true, command: true, shift, ..Default::default() };
+            let input = egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: mods,
+                }],
+                ..Default::default()
+            };
             ctx.begin_pass(input);
-            assert_eq!(consume_mac_curves(&ctx),outline);
-            assert_eq!(ctx.input_mut(|i|i.consume_key(egui::Modifiers::COMMAND,egui::Key::O)),open);
-            if key==egui::Key::Q{assert!(ctx.input(|i|i.key_pressed(egui::Key::Q)));}
-            let _=ctx.end_pass();
+            assert_eq!(consume_mac_curves(&ctx), outline);
+            assert_eq!(ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)), open);
+            if key == egui::Key::Q {
+                assert!(ctx.input(|i| i.key_pressed(egui::Key::Q)));
+            }
+            let _ = ctx.end_pass();
         }
     }
 }

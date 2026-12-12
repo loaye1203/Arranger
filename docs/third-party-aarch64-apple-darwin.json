@@ -52,24 +52,24 @@
     },
     {
       "name": "arranger",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "license": "MIT",
       "repository": null,
       "selected_license_if_fallback": null,
       "notice_source": "crate package",
       "files": [
-        "third-party-licenses/arranger-0.1.0/assets/icons/LICENSE"
+        "third-party-licenses/arranger-0.1.2/assets/icons/LICENSE"
       ]
     },
     {
       "name": "arranger-core",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "license": "MIT",
       "repository": null,
       "selected_license_if_fallback": "MIT",
       "notice_source": "project LICENSE",
       "files": [
-        "third-party-licenses/arranger-core-0.1.0/LICENSE"
+        "third-party-licenses/arranger-core-0.1.2/LICENSE"
       ]
     },
     {
@@ -1774,6 +1774,17 @@
       "files": [
         "third-party-licenses/sha2-0.10.9/LICENSE-APACHE",
         "third-party-licenses/sha2-0.10.9/LICENSE-MIT"
+      ]
+    },
+    {
+      "name": "sha2-asm",
+      "version": "0.6.4",
+      "license": "MIT",
+      "repository": "https://github.com/RustCrypto/asm-hashes",
+      "selected_license_if_fallback": null,
+      "notice_source": "crate package",
+      "files": [
+        "third-party-licenses/sha2-asm-0.6.4/LICENSE"
       ]
     },
     {

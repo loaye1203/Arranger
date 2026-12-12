@@ -1,12 +1,44 @@
-use crate::{Command, Document, Error, Operation, Request, Response, Result, command::Notice, native::{self, FileBinding}, render::Renderer};
+use crate::{
+    Command, Document, Error, Operation, Request, Response, Result,
+    command::Notice,
+    native::{self, FileBinding},
+    render::Renderer,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{collections::{BTreeMap, BTreeSet}, path::Path, sync::{Arc, Mutex, RwLock, atomic::{AtomicU64, Ordering}}, time::{Duration, Instant}};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::{
+        Arc, Mutex, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+/// Each history step is a full document snapshot (image bytes are shared), so
+/// the depth is bounded to keep long editing sessions from growing without
+/// limit. The oldest step is dropped first; `undo_depth` reports the bound.
+pub const UNDO_LIMIT: usize = 100;
 
 #[derive(Clone)]
-struct State { document: Arc<Document>, hash: String }
-impl State { fn new(document: Document) -> Self { Self { hash: document.hash(), document: Arc::new(document) } } }
-struct Transaction { id: String, staged: Document, deadline: Instant, count: usize, changed: BTreeSet<String>, warnings: Vec<Notice> }
+struct State {
+    document: Arc<Document>,
+    hash: String,
+}
+impl State {
+    fn new(document: Document) -> Self {
+        Self { hash: document.hash(), document: Arc::new(document) }
+    }
+}
+struct Transaction {
+    id: String,
+    staged: Document,
+    deadline: Instant,
+    count: usize,
+    changed: BTreeSet<String>,
+    warnings: Vec<Notice>,
+}
 struct Session {
     current: State,
     revision: u64,
@@ -21,16 +53,32 @@ struct Session {
 }
 impl Session {
     fn new(document: Document, revision: u64) -> Self {
-        Self { current: State::new(document), revision, saved_hash: None, binding: None, undo: vec![], redo: vec![], transaction: None, warnings: vec![], saving: false, closed: false }
+        Self {
+            current: State::new(document),
+            revision,
+            saved_hash: None,
+            binding: None,
+            undo: vec![],
+            redo: vec![],
+            transaction: None,
+            warnings: vec![],
+            saving: false,
+            closed: false,
+        }
     }
     fn expire(&mut self) {
         if self.transaction.as_ref().is_some_and(|t| Instant::now() >= t.deadline) {
             self.transaction = None;
-            self.notice(Notice::new("TRANSACTION_EXPIRED", "The write lease expired; all staged operations were rolled back"));
+            self.notice(Notice::new(
+                "TRANSACTION_EXPIRED",
+                "The write lease expired; all staged operations were rolled back",
+            ));
         }
     }
     fn notice(&mut self, notice: Notice) {
-        if self.warnings.len() == 32 { self.warnings.remove(0); }
+        if self.warnings.len() == 32 {
+            self.warnings.remove(0);
+        }
         self.warnings.push(notice);
     }
     fn readable(&self) -> Result<()> {
@@ -38,14 +86,24 @@ impl Session {
     }
     fn writable(&self, expected_revision: u64) -> Result<()> {
         self.readable()?;
-        if self.transaction.is_some() || self.saving { return Err(Error::new("DOCUMENT_BUSY", "The document has an active transaction or save")); }
-        if expected_revision != self.revision { return Err(Error::new("REVISION_CONFLICT", format!("Expected {expected_revision}, current revision is {}", self.revision))); }
+        if self.transaction.is_some() || self.saving {
+            return Err(Error::new("DOCUMENT_BUSY", "The document has an active transaction or save"));
+        }
+        if expected_revision != self.revision {
+            return Err(Error::new(
+                "REVISION_CONFLICT",
+                format!("Expected {expected_revision}, current revision is {}", self.revision),
+            ));
+        }
         Ok(())
     }
     fn owned(&self, token: &str) -> Result<()> {
         self.readable()?;
-        if self.transaction.as_ref().is_some_and(|t| t.id == token) { Ok(()) }
-        else { Err(Error::new("TRANSACTION_NOT_FOUND", "Transaction is absent, expired, or not owned by this token")) }
+        if self.transaction.as_ref().is_some_and(|t| t.id == token) {
+            Ok(())
+        } else {
+            Err(Error::new("TRANSACTION_NOT_FOUND", "Transaction is absent, expired, or not owned by this token"))
+        }
     }
     fn summary(&self, changed: Vec<String>) -> Value {
         json!({"revision":self.revision,"document_hash":self.current.hash,"changed_ids":changed,"undo_depth":self.undo.len(),"redo_depth":self.redo.len(),"busy":self.transaction.is_some() || self.saving})
@@ -54,7 +112,11 @@ impl Session {
         let state = State::new(document);
         if state.hash != self.current.hash {
             self.undo.push(std::mem::replace(&mut self.current, state));
-            self.redo.clear(); self.revision += 1;
+            if self.undo.len() > UNDO_LIMIT {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+            self.revision += 1;
         }
     }
 }
@@ -75,12 +137,12 @@ pub struct Snapshot {
 
 #[derive(Serialize)]
 pub struct DocumentSummary {
-    pub document_id:String,
-    pub revision:u64,
-    pub dirty:bool,
-    pub busy:bool,
-    pub saved_path:Option<String>,
-    pub object_count:usize,
+    pub document_id: String,
+    pub revision: u64,
+    pub dirty: bool,
+    pub busy: bool,
+    pub saved_path: Option<String>,
+    pub object_count: usize,
 }
 
 type SharedSession = Arc<Mutex<Session>>;
@@ -89,34 +151,77 @@ pub struct Service {
     next_transaction: AtomicU64,
     renderer: Mutex<Option<Renderer>>,
 }
-impl Default for Service { fn default() -> Self { Self::new() } }
+impl Default for Service {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl Service {
-    pub fn new() -> Self { Self { sessions: RwLock::new(BTreeMap::new()), next_transaction: AtomicU64::new(1), renderer: Mutex::new(None) } }
+    pub fn new() -> Self {
+        Self { sessions: RwLock::new(BTreeMap::new()), next_transaction: AtomicU64::new(1), renderer: Mutex::new(None) }
+    }
     fn session(&self, id: &str) -> Result<SharedSession> {
-        self.sessions.read().expect("session map lock").get(id).cloned().ok_or_else(|| Error::new("DOCUMENT_NOT_FOUND", format!("Unknown document session {id}")))
+        self.sessions
+            .read()
+            .expect("session map lock")
+            .get(id)
+            .cloned()
+            .ok_or_else(|| Error::new("DOCUMENT_NOT_FOUND", format!("Unknown document session {id}")))
     }
     fn insert(&self, id: &str, session: Session) -> Result<Value> {
-        if !crate::model::valid_id(id) { return Err(Error::new("INVALID_DOCUMENT", "Invalid document session ID")); }
+        if !crate::model::valid_id(id) {
+            return Err(Error::new("INVALID_DOCUMENT", "Invalid document session ID"));
+        }
         let summary = session.summary(vec![]);
         let mut map = self.sessions.write().expect("session map lock");
-        if map.contains_key(id) { return Err(Error::new("DOCUMENT_EXISTS", format!("Session {id} is already open"))); }
+        if map.contains_key(id) {
+            return Err(Error::new("DOCUMENT_EXISTS", format!("Session {id} is already open")));
+        }
         map.insert(id.into(), Arc::new(Mutex::new(session)));
         Ok(summary)
     }
-    pub fn document_summaries(&self)->Vec<DocumentSummary>{
-        let sessions:Vec<_>=self.sessions.read().expect("session map lock").iter().map(|(id,session)|(id.clone(),session.clone())).collect();
-        sessions.into_iter().filter_map(|(document_id,session)|{
-            let mut s=session.lock().expect("document lock");s.expire();s.readable().ok()?;
-            Some(DocumentSummary{document_id,revision:s.revision,dirty:s.saved_hash.as_ref()!=Some(&s.current.hash),
-                busy:s.transaction.is_some()||s.saving,saved_path:s.binding.as_ref().map(|b|b.path.to_string_lossy().into_owned()),object_count:s.current.document.objects.len()})
-        }).collect()
+    pub fn document_summaries(&self) -> Vec<DocumentSummary> {
+        let sessions: Vec<_> = self
+            .sessions
+            .read()
+            .expect("session map lock")
+            .iter()
+            .map(|(id, session)| (id.clone(), session.clone()))
+            .collect();
+        sessions
+            .into_iter()
+            .filter_map(|(document_id, session)| {
+                let mut s = session.lock().expect("document lock");
+                s.expire();
+                s.readable().ok()?;
+                Some(DocumentSummary {
+                    document_id,
+                    revision: s.revision,
+                    dirty: s.saved_hash.as_ref() != Some(&s.current.hash),
+                    busy: s.transaction.is_some() || s.saving,
+                    saved_path: s.binding.as_ref().map(|b| b.path.to_string_lossy().into_owned()),
+                    object_count: s.current.document.objects.len(),
+                })
+            })
+            .collect()
     }
     pub fn snapshot(&self, id: &str) -> Result<Snapshot> {
         let session = self.session(id)?;
-        let mut s = session.lock().expect("document lock"); s.expire(); s.readable()?;
-        Ok(Snapshot { document_id: id.into(), revision: s.revision, document_hash: s.current.hash.clone(), document: s.current.document.clone(),
-            dirty: s.saved_hash.as_ref() != Some(&s.current.hash), busy: s.transaction.is_some() || s.saving,
-            undo_depth: s.undo.len(), redo_depth: s.redo.len(), saved_path: s.binding.as_ref().map(|b| b.path.to_string_lossy().into_owned()), warnings: s.warnings.clone() })
+        let mut s = session.lock().expect("document lock");
+        s.expire();
+        s.readable()?;
+        Ok(Snapshot {
+            document_id: id.into(),
+            revision: s.revision,
+            document_hash: s.current.hash.clone(),
+            document: s.current.document.clone(),
+            dirty: s.saved_hash.as_ref() != Some(&s.current.hash),
+            busy: s.transaction.is_some() || s.saving,
+            undo_depth: s.undo.len(),
+            redo_depth: s.redo.len(),
+            saved_path: s.binding.as_ref().map(|b| b.path.to_string_lossy().into_owned()),
+            warnings: s.warnings.clone(),
+        })
     }
     pub fn execute_json(&self, input: &str) -> Response {
         let value = match serde_json::from_str::<Value>(input) {
@@ -125,25 +230,40 @@ impl Service {
         };
         let request_id = value.get("request_id").cloned().unwrap_or(Value::Null);
         let invalid_execute = if value["protocol_version"] == 1 && value["command"]["type"] == "execute" {
-            value["command"]["document_id"].as_str().zip(value["command"]["transaction_id"].as_str()).map(|(d,t)|(d.to_owned(),t.to_owned()))
-        } else { None };
+            value["command"]["document_id"]
+                .as_str()
+                .zip(value["command"]["transaction_id"].as_str())
+                .map(|(d, t)| (d.to_owned(), t.to_owned()))
+        } else {
+            None
+        };
         match serde_json::from_value::<Request>(value) {
             Ok(request) => self.execute(request),
             Err(e) => {
                 let mut error = Error::new("INVALID_REQUEST", e.to_string());
                 // A well-formed execute envelope with an invalid operation still
                 // fails its owned transaction, just like a geometry validation error.
-                if let Some((id, token)) = invalid_execute { if let Ok(shared)=self.session(&id) {
-                    let mut s=shared.lock().expect("document lock");s.expire();
-                    if s.owned(&token).is_ok() {let count=s.transaction.as_ref().expect("owned transaction").count+1;s.transaction=None;error=error.rollback(count);}
-                }}
+                if let Some((id, token)) = invalid_execute {
+                    if let Ok(shared) = self.session(&id) {
+                        let mut s = shared.lock().expect("document lock");
+                        s.expire();
+                        if s.owned(&token).is_ok() {
+                            let count = s.transaction.as_ref().expect("owned transaction").count + 1;
+                            s.transaction = None;
+                            error = error.rollback(count);
+                        }
+                    }
+                }
                 Response::from_result(request_id, Err(error))
             }
         }
     }
     pub fn execute(&self, request: Request) -> Response {
-        let result = if request.protocol_version != 1 { Err(Error::new("PROTOCOL_VERSION", "Supported protocol_version is 1")) }
-            else { self.command(request.command) };
+        let result = if request.protocol_version != 1 {
+            Err(Error::new("PROTOCOL_VERSION", "Supported protocol_version is 1"))
+        } else {
+            self.command(request.command)
+        };
         Response::from_result(request.request_id, result)
     }
     pub fn command(&self, command: Command) -> Result<Value> {
@@ -240,10 +360,11 @@ impl Service {
                 if operations.is_empty() { return Err(Error::new("EMPTY_BATCH", "Batch needs at least one operation")); }
                 let token = self.begin(&document_id, expected_revision, &unit, 60_000)?["transaction_id"].as_str().expect("token").to_owned();
                 for operation in &operations {
-                    self.step(&document_id, &token, operation)?;
+                    self.step_checked(&document_id, &token, operation, false)?;
                     // Yield between operations; readers keep seeing the committed state.
                     std::thread::yield_now();
                 }
+                self.verify_batch(&document_id, &token)?;
                 self.commit(&document_id, &token)
             }
             Command::Undo { document_id, expected_revision } => self.history(&document_id, expected_revision, false),
@@ -298,59 +419,143 @@ impl Service {
     fn cdr_exchange(&self, id: &str, write: impl FnOnce(&Document) -> Result<Value>) -> Result<Value> {
         let shared = self.session(id)?;
         let (state, revision) = {
-            let mut s = shared.lock().expect("document lock"); s.expire();
-            let revision = s.revision; s.writable(revision)?; s.saving = true;
+            let mut s = shared.lock().expect("document lock");
+            s.expire();
+            let revision = s.revision;
+            s.writable(revision)?;
+            s.saving = true;
             (s.current.clone(), revision)
         };
         let result = write(&state.document);
         shared.lock().expect("document lock").saving = false;
         let mut value = result?;
-        value["revision"] = json!(revision); value["document_hash"] = json!(state.hash);
-        value["atomic_exchange"] = json!(true); value["complete_save"] = json!(false);
+        value["revision"] = json!(revision);
+        value["document_hash"] = json!(state.hash);
+        value["atomic_exchange"] = json!(true);
+        value["complete_save"] = json!(false);
         Ok(value)
     }
     fn begin(&self, id: &str, revision: u64, unit: &str, lease_ms: u64) -> Result<Value> {
         require_mm(unit)?;
-        if !(10..=60_000).contains(&lease_ms) { return Err(Error::new("INVALID_LEASE", "lease_ms must be between 10 and 60000")); }
-        let shared = self.session(id)?; let mut s = shared.lock().expect("document lock"); s.expire(); s.writable(revision)?;
-        let token = format!("tx-{}-{}",std::process::id(),self.next_transaction.fetch_add(1,Ordering::Relaxed));
-        s.transaction = Some(Transaction { id: token.clone(), staged: (*s.current.document).clone(), deadline: Instant::now() + Duration::from_millis(lease_ms), count: 0, changed: BTreeSet::new(), warnings: vec![] });
+        if !(10..=60_000).contains(&lease_ms) {
+            return Err(Error::new("INVALID_LEASE", "lease_ms must be between 10 and 60000"));
+        }
+        let shared = self.session(id)?;
+        let mut s = shared.lock().expect("document lock");
+        s.expire();
+        s.writable(revision)?;
+        let token = format!("tx-{}-{}", std::process::id(), self.next_transaction.fetch_add(1, Ordering::Relaxed));
+        s.transaction = Some(Transaction {
+            id: token.clone(),
+            staged: (*s.current.document).clone(),
+            deadline: Instant::now() + Duration::from_millis(lease_ms),
+            count: 0,
+            changed: BTreeSet::new(),
+            warnings: vec![],
+        });
         Ok(json!({"transaction_id":token,"revision":s.revision,"lease_ms":lease_ms}))
     }
     fn step(&self, id: &str, token: &str, operation: &Operation) -> Result<Value> {
-        let shared = self.session(id)?; let mut s = shared.lock().expect("document lock"); s.expire(); s.owned(token)?;
-        let t = s.transaction.as_mut().expect("owned transaction"); t.count += 1;
-        match operation.apply(&mut t.staged) {
+        self.step_checked(id, token, operation, true)
+    }
+    /// Whole-document checks deferred by a batch: everything a full per-step
+    /// check would require, once, before commit. Failure rolls back the batch.
+    fn verify_batch(&self, id: &str, token: &str) -> Result<()> {
+        let shared = self.session(id)?;
+        let mut s = shared.lock().expect("document lock");
+        s.expire();
+        s.owned(token)?;
+        let t = s.transaction.as_mut().expect("owned transaction");
+        let checked = t.staged.validate().and_then(|()| crate::text::validate_bound_layouts(&t.staged));
+        match checked {
+            Ok(notices) => {
+                for notice in notices {
+                    if !t.warnings.iter().any(|w| w.code == notice.code && w.message == notice.message) {
+                        t.warnings.push(notice);
+                    }
+                }
+                Ok(())
+            }
+            Err(mut error) => {
+                s.transaction = None;
+                s.notice(Notice::new(
+                    "TRANSACTION_ROLLED_BACK",
+                    "The batch result failed whole-document validation; the entire batch was rolled back",
+                ));
+                error.rolled_back = Some(true);
+                Err(error)
+            }
+        }
+    }
+    fn step_checked(&self, id: &str, token: &str, operation: &Operation, full: bool) -> Result<Value> {
+        let shared = self.session(id)?;
+        let mut s = shared.lock().expect("document lock");
+        s.expire();
+        s.owned(token)?;
+        let t = s.transaction.as_mut().expect("owned transaction");
+        t.count += 1;
+        match operation.apply_checked(&mut t.staged, full) {
             Ok(applied) => {
                 t.changed.extend(applied.changed.clone());
                 for notice in &applied.warnings {
-                    if !t.warnings.iter().any(|w|w.code==notice.code && w.message==notice.message) {t.warnings.push(notice.clone());}
+                    if !t.warnings.iter().any(|w| w.code == notice.code && w.message == notice.message) {
+                        t.warnings.push(notice.clone());
+                    }
                 }
-                Ok(json!({"staged":true,"operation_count":t.count,"changed_ids":applied.changed,"warnings":applied.warnings,"revision":s.revision}))
+                Ok(
+                    json!({"staged":true,"operation_count":t.count,"changed_ids":applied.changed,"warnings":applied.warnings,"revision":s.revision}),
+                )
             }
             Err(error) => {
-                let index = t.count; s.transaction = None;
-                s.notice(Notice::new("TRANSACTION_ROLLED_BACK", "A failed operation rolled back the entire transaction"));
+                let index = t.count;
+                s.transaction = None;
+                s.notice(Notice::new(
+                    "TRANSACTION_ROLLED_BACK",
+                    "A failed operation rolled back the entire transaction",
+                ));
                 Err(error.rollback(index))
             }
         }
     }
     fn commit(&self, id: &str, token: &str) -> Result<Value> {
-        let shared = self.session(id)?; let mut s = shared.lock().expect("document lock"); s.expire(); s.owned(token)?;
-        let t = s.transaction.take().expect("owned transaction"); t.staged.validate()?;
-        let changed = t.changed.into_iter().collect(); s.publish(t.staged);
-        for notice in &t.warnings { s.notice(notice.clone()); }
-        let mut summary = s.summary(changed); summary["warnings"] = json!(t.warnings); Ok(summary)
+        let shared = self.session(id)?;
+        let mut s = shared.lock().expect("document lock");
+        s.expire();
+        s.owned(token)?;
+        let t = s.transaction.take().expect("owned transaction");
+        t.staged.validate()?;
+        let changed = t.changed.into_iter().collect();
+        s.publish(t.staged);
+        for notice in &t.warnings {
+            s.notice(notice.clone());
+        }
+        let mut summary = s.summary(changed);
+        summary["warnings"] = json!(t.warnings);
+        Ok(summary)
     }
     fn history(&self, id: &str, revision: u64, redo: bool) -> Result<Value> {
-        let shared = self.session(id)?; let mut s = shared.lock().expect("document lock"); s.expire(); s.writable(revision)?;
-        let previous = if redo { s.redo.pop() } else { s.undo.pop() }.ok_or_else(|| Error::new(if redo {"NOTHING_TO_REDO"} else {"NOTHING_TO_UNDO"}, "No history entry available"))?;
+        let shared = self.session(id)?;
+        let mut s = shared.lock().expect("document lock");
+        s.expire();
+        s.writable(revision)?;
+        let previous = if redo { s.redo.pop() } else { s.undo.pop() }.ok_or_else(|| {
+            Error::new(if redo { "NOTHING_TO_REDO" } else { "NOTHING_TO_UNDO" }, "No history entry available")
+        })?;
         let current = std::mem::replace(&mut s.current, previous);
-        if redo { s.undo.push(current); } else { s.redo.push(current); }
-        s.revision += 1; Ok(s.summary(vec![]))
+        if redo {
+            s.undo.push(current);
+        } else {
+            s.redo.push(current);
+        }
+        s.revision += 1;
+        Ok(s.summary(vec![]))
     }
 }
 
 fn require_mm(unit: &str) -> Result<()> {
-    if unit == "mm" { Ok(()) } else { Err(Error::new("UNSUPPORTED_UNIT", "Use explicit mm units; other input units are not currently supported")) }
+    if unit == "mm" {
+        Ok(())
+    } else {
+        Err(Error::new("UNSUPPORTED_UNIT", "Use explicit mm units; other input units are not currently supported"))
+    }
 }

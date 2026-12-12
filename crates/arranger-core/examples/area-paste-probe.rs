@@ -26,14 +26,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let measured = Instant::now();
     let rendered = Renderer::new().render(&doc, &story.page_id, 96., None)?;
     let painted = Instant::now();
-    println!("{}", serde_json::json!({
-        "layout_ms": (shaped - start).as_secs_f64() * 1000.,
-        "carets_ms": (measured - shaped).as_secs_f64() * 1000.,
-        "render_ms": (painted - measured).as_secs_f64() * 1000.,
-        "lines": layout.lines.len(),
-        "layout_sha256": sha256(&serde_json::to_vec(&(&layout.lines, &layout.glyphs, &layout.fonts))?),
-        "carets_sha256": sha256(&serde_json::to_vec(&carets)?),
-        "page_sha256": sha256(rendered.pixels.data()),
-    }));
+    println!(
+        "{}",
+        serde_json::json!({
+            "layout_ms": (shaped - start).as_secs_f64() * 1000.,
+            "carets_ms": (measured - shaped).as_secs_f64() * 1000.,
+            "render_ms": (painted - measured).as_secs_f64() * 1000.,
+            "lines": layout.lines.len(),
+            "layout_sha256": sha256(&serde_json::to_vec(&(&layout.lines, &layout.glyphs, &layout.fonts))?),
+            "carets_sha256": sha256(&serde_json::to_vec(&carets)?),
+            "page_sha256": sha256(rendered.pixels.data()),
+        })
+    );
     Ok(())
 }

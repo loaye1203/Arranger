@@ -1,6 +1,7 @@
 """Build a Windows release ZIP using public samples and notices from a verified earlier ZIP."""
 import argparse
 import io
+import json
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -44,6 +45,13 @@ def build(template, runtime, output):
     if output.exists():
         raise FileExistsError(output)
     payload = public_payload(template)
+    payload["NOTICE"] = (ROOT / "NOTICE").read_bytes()
+    manifest = "docs/third-party-windows.json"
+    payload[manifest] = (ROOT / manifest).read_bytes()
+    for package in json.loads(payload[manifest])["packages"]:
+        for path in package["files"]:
+            name = "docs/" + path
+            payload[name] = (ROOT / name).read_bytes()
     with tempfile.TemporaryDirectory() as temporary:
         stage = Path(temporary)
         copy_interface(ROOT / "docs", stage)

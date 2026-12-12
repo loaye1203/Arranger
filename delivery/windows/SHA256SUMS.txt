@@ -1,0 +1,2 @@
+484cab92cccb75a7e6b054d414b754ee43d9b2e7ef9b26754c045dfede185532  Arranger-v0.1.2-rc.1-windows-x64.zip
+2af571063f35cc6b181e45653817c6b045e17da43bf4d4f9128cbba8116b9a88  Arranger-v0.1.2-rc.1-windows-x64-setup.exe

@@ -24,3 +24,8 @@ image.workspace = true
 zune-jpeg.workspace = true
 flate2.workspace = true
 skia-safe.workspace = true
+
+# Apple Silicon: SHA-256 hardware instructions for document hashing (same
+# digests as the portable implementation used on other targets).
+[target.'cfg(all(target_arch = "aarch64", target_os = "macos"))'.dependencies]
+sha2 = { workspace = true, features = ["asm"] }

@@ -18,7 +18,7 @@ from agent_interface import copy_interface, verify_interface
 ROOT = Path(__file__).resolve().parents[1]
 HOME_PATH = Path.home().resolve()
 BUILD_NUMBER = "372"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 
 def run(*args, env=None):

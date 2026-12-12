@@ -1,6 +1,6 @@
 # Arranger 功能与接口手册
 
-给通过命令行或本机连接操作 Arranger 的 Agent。先按用户意图查功能，再按本手册选接口；看到的按钮只代表桌面提供的入口。本文以 0.1.1 发行版的核心为核对基线，覆盖 **27 个请求命令、24 个编辑操作、6 种对象**。连接新版时可用实际程序的 `describe` 查看版本支持范围。
+给通过命令行或本机连接操作 Arranger 的 Agent。先按用户意图查功能，再按本手册选接口；看到的按钮只代表桌面提供的入口。本文以 0.1.2 候选版的核心为核对基线，覆盖 **27 个请求命令、24 个编辑操作、6 种对象**。连接新版时可用实际程序的 `describe` 查看版本支持范围。
 
 ## 随程序发布的位置
 
@@ -205,3 +205,9 @@ CDR 模式用下列两条独立命令，按前面介绍的信封封装。首条�
 装在本机的可执行版本实际决定支持范围。Windows 0.1.0 的 `describe` 在 `cdr_capabilities` 中列出 CDR 预检和显式交付，却在它当时内嵌的 Schema 中缺少 `cdr_preflight`、`cdr_export.mode` 和 `cdr_export.page_id`，样式规则也漏了连续 `rgba(R,G,B,A)`。这些能力已在本机运行确认，仓库 [机器 Schema](api-v1.schema.json) 已补齐；依据老版本自动生成工具时，用本文或新版 Schema 补齐这些字段。
 
 核对来源：[命令与操作定义](https://github.com/loaye1203/Arranger/blob/main/crates/arranger-core/src/command.rs) · [对象模型](https://github.com/loaye1203/Arranger/blob/main/crates/arranger-core/src/model.rs) · [CLI 入口](https://github.com/loaye1203/Arranger/blob/main/crates/arranger/src/main.rs) · [接口详细行为](https://github.com/loaye1203/Arranger/blob/main/docs/API.md) · [CDR 支持范围](https://github.com/loaye1203/Arranger/blob/main/docs/API.md)。
+
+## 0.1.2 批量编辑与撤销
+
+每份文档最多保留最近 100 步撤销记录。一次成功的批量编辑只占一步。
+`batch` 逐项检查改动对象，在提交前对全文档做完整校验。如果最后一步校验失败，整批回滚。此时 `rolled_back` 为 true，错误中没有 `failed_operation`。请检查对象之间的依赖关系。分步事务 `begin` 和 `execute` 仍在每步执行完整校验。
+Windows 安装版的快捷方式和文件关联使用 `arranger-desktop.exe`。调用命令行接口请使用同目录的 `arranger.exe`。

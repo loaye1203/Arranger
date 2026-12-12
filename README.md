@@ -17,6 +17,14 @@ Arranger 是一款开源、本地运行的二维矢量编辑器。你可以直�
 
 编辑中的文件保存为 `.arranger`。需要交付时，可以导出 PDF、SVG、PNG，或在兼容范围内与 CorelDRAW 交换 CDR 14 / 21 文件。
 
+## Windows 0.1.2 候选版
+
+[下载安装包](https://github.com/loaye1203/Arranger/raw/refs/heads/codex/windows-v0.1.2-rc1/delivery/windows/Arranger-v0.1.2-rc.1-windows-x64-setup.exe) · [下载便携包](https://github.com/loaye1203/Arranger/raw/refs/heads/codex/windows-v0.1.2-rc1/delivery/windows/Arranger-v0.1.2-rc.1-windows-x64.zip) · [SHA-256](delivery/windows/SHA256SUMS.txt)
+
+本分支提供 Windows x64 候选版，程序版本号为 0.1.2，尚未签名。含图片的文档共享图片数据，批量编辑在提交前统一校验全文档。每份文档最多撤销 100 步。安装版提供开始菜单和 .arranger 文件关联，可选将 Arranger 加入 .cdr 的打开方式。
+
+稳定版仍为 0.1.1。使用候选版前，请保留原稿副本。
+
 ## 版本选择
 
 - **0.1.1 Windows x64** 便携版附带中文功能与接口手册，以及与程序内嵌清单一致的 JSON Schema。
@@ -80,21 +88,31 @@ Windows 程序未签名。Apple Silicon 的构建与打包脚本随源码提供�
 
 ## 从源码构建
 
-Arranger 使用 Rust，桌面编辑器和命令行工具共享编辑与导出内核。命令行可通过 JSONL 请求创建文档、批量编辑对象或导出文件。仓库里的 [双页示例生成器](https://github.com/loaye1203/Arranger/blob/main/examples/v1_design.py) 使用同一套接口。
+Arranger 使用 Rust，桌面编辑器和命令行工具共享编辑与导出内核。命令行可通过 JSONL 请求创建文档、批量编辑对象或导出文件。仓库里的 [双页示例生成器](examples/v1_design.py) 使用同一套接口。
 
 构建需要 Rust 1.99 或更新版本。Windows x64 需要 MSVC C++ Build Tools 和 Windows SDK，Apple Silicon macOS 需要 Xcode Command Line Tools。首次构建会获取锁定的依赖与 Skia 构建所需的库。
 
 ```sh
 cargo build --workspace --release --locked
-cargo run --locked -p arranger -- gui
-cargo run --locked -p arranger -- describe
+cargo run --locked -p arranger --bin arranger -- gui
+cargo run --locked -p arranger --bin arranger -- describe
 ```
 
 只构建命令行版可运行 `cargo build --release --locked -p arranger --no-default-features`。首次运行测试前在仓库根目录创建 `artifacts`，再执行 `cargo test --workspace --locked`。部分文字测试需要测试名称指定的系统字体。
 
-[功能与接口手册](docs/AGENT_INTERFACE_MANUAL.md) · [命令协议](https://github.com/loaye1203/Arranger/blob/main/docs/API.md) · [JSON Schema](https://github.com/loaye1203/Arranger/blob/main/docs/api-v1.schema.json) · [测试样本说明](https://github.com/loaye1203/Arranger/blob/main/docs/TEST_FIXTURES.md) · [问题反馈](https://github.com/loaye1203/Arranger/issues)
+[功能与接口手册](docs/AGENT_INTERFACE_MANUAL.md) · [命令协议](docs/API.md) · [JSON Schema](docs/api-v1.schema.json) · [测试样本说明](docs/TEST_FIXTURES.md) · [问题反馈](https://github.com/loaye1203/Arranger/issues)
+
+### 构建 Windows 候选包
+
+用 0.1.1 的公开便携 ZIP 作模板，保留公开样稿和启动脚本。先构建无界面版并将其复制到 artifacts/bin/arranger-headless.exe，再构建桌面版并复制到 artifacts/bin/arranger.exe。运行以下命令。安装包编译需要 Inno Setup 6 的 ISCC.exe 和 [简体中文语言文件](https://jrsoftware.org/inno-setup/translations)，将 ChineseSimplified.isl 放在编译器的 Languages 目录。首次离线构建前可联网执行 cargo fetch --locked 补齐缓存。
+
+~~~powershell
+python scripts/package_windows.py --template Arranger-v0.1.1-windows-x64.zip --runtime-dir artifacts/bin --output dist
+Expand-Archive -LiteralPath dist/Arranger-v0.1.2-windows-x64.zip -DestinationPath dist
+./scripts/build-windows-installer.ps1 -Portable dist/Arranger
+~~~
 
 ## 许可证
 
-项目自有源码采用 [MIT 许可证](https://github.com/loaye1203/Arranger/blob/main/LICENSE)。第三方组件、图标和内置界面字体的许可见 [NOTICE](https://github.com/loaye1203/Arranger/blob/main/NOTICE) 与 [第三方许可目录](https://github.com/loaye1203/Arranger/tree/main/docs/third-party-licenses)。
+项目自有源码采用 [MIT 许可证](LICENSE)。第三方组件、图标和内置界面字体的许可见 [NOTICE](NOTICE) 与 [第三方许可目录](docs/third-party-licenses)。
 
