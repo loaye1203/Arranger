@@ -158,6 +158,8 @@ impl NativeMenu {
                 ],
                 "export" => &[
                     ("svg", "SVG…", "SVG…", "", false),
+                    ("plt", "PLT 激光打标…", "PLT laser marking…", "", false),
+                    ("wmf", "WMF 气动打标…", "WMF pneumatic marking…", "", false),
                     ("png", "PNG…", "PNG…", "", false),
                     ("pdf", "PDF…", "PDF…", "", false),
                     ("cdr14", "CDR14…", "CDR14…", "", false),
@@ -415,7 +417,7 @@ impl App {
                 continue;
             }
             match key.as_str() {
-                "new" | "open" | "recover_cdr" | "recover_source" | "save" | "save_as" | "print" | "svg" | "png"
+                "new" | "open" | "recover_cdr" | "recover_source" | "save" | "save_as" | "print" | "svg" | "plt" | "wmf" | "png"
                 | "pdf" | "cdr14" | "cdr21" | "cdr14_appearance" | "cdr21_appearance" => self.file_action(&s, &key),
                 "page_settings" => {
                     if self.finish_text(ctx, &s) {

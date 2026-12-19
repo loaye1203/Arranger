@@ -150,6 +150,8 @@ pub enum Command {
         document_id: String,
         page_id: String,
         format: ExportFormat,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        object_ids: Option<Vec<String>>,
         path: String,
         #[serde(default)]
         overwrite: bool,
@@ -173,6 +175,8 @@ pub enum Command {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportFormat {
+    Plt,
+    Wmf,
     Svg,
     Png,
     Pdf,

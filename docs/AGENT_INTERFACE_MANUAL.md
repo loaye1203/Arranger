@@ -4,6 +4,8 @@
 
 ## 随程序发布的位置
 
+Mac 打标候选版的命令行程序位于 `Arranger.app/Contents/MacOS/arranger-bin`。下文打标接口适用于该版本，早期 Windows 候选包请以 `describe` 为准。
+
 Windows ZIP 完整解压后，本文和 api-v1.schema.json 位于两个 EXE 旁边。由源码构建的 macOS 安装镜像也会带上这两份文件。安装后可通过 Arranger.app 的「显示包内容」进入 Contents/Resources 查找。命令行运行 describe 可读取该程序内嵌的 Schema，随包 JSON 与它一致。
 
 ## 先找功能
@@ -82,7 +84,7 @@ Windows ZIP 完整解压后，本文和 api-v1.schema.json 位于两个 EXE 旁�
 | `redo` | `document_id, expected_revision` | 重做一次已撤销编辑，返回当前 revision。 |
 | `save_check` | `document_id, format` | 检查 `arranger/cdr14/cdr21` 严格源保真能力；接口还会检查当前状态／资源。 |
 | `save` | `document_id, expected_revision, path, overwrite?` | 保存或另存 `.arranger`，更新该会话的原生保存绑定。 |
-| `export` | `document_id, page_id, format, path, overwrite?, dpi?` | 输出单页 SVG、PNG、PDF，或旧式单页 CDR 交换。 |
+| `export` | `document_id, page_id, format, path, overwrite?, dpi?, object_ids?` | 输出单页 SVG、PNG、PDF、PLT、WMF 或单页 CDR。仅 PLT 和 WMF 支持选区。 |
 | `pdf_export` | `document_id, path, page_ids?, expected_revision?, overwrite?, dpi?` | 输出一页或多页 PDF，保存指定顺序、尺寸和空白页。 |
 | `cdr_preflight` | `document_id, format?, mode, page_id?` | 验证指定版本和模式下的可导出性，返回 `can_export`、问题、活字／转曲清单和告警。 |
 | `cdr_export` | `document_id, path, format?, mode?, page_id?, overwrite?` | 输出 CDR 14.0 或 21.0；显式传入交付模式可选择整份或一页。 |
@@ -211,3 +213,19 @@ CDR 模式用下列两条独立命令，按前面介绍的信封封装。首条�
 每份文档最多保留最近 100 步撤销记录。一次成功的批量编辑只占一步。
 `batch` 逐项检查改动对象，在提交前对全文档做完整校验。如果最后一步校验失败，整批回滚。此时 `rolled_back` 为 true，错误中没有 `failed_operation`。请检查对象之间的依赖关系。分步事务 `begin` 和 `execute` 仍在每步执行完整校验。
 Windows 安装版的快捷方式和文件关联使用 `arranger-desktop.exe`。调用命令行接口请使用同目录的 `arranger.exe`。
+
+
+## 二维打标导出
+
+桌面“导出”菜单提供 PLT（激光）和 WMF（气动）。默认输出当前页，可勾选“仅导出选中对象”。接口示例按实际路径和对象 ID 调整。
+
+```json
+{"protocol_version":1,"command":{"type":"export","document_id":"main","page_id":"page-1","format":"plt","path":"/absolute/plate.plt"}}
+{"protocol_version":1,"command":{"type":"export","document_id":"main","page_id":"page-1","object_ids":["plate","label"],"format":"wmf","path":"/absolute/plate.wmf"}}
+```
+
+仅这两种格式支持 `object_ids`，指定时须为当页非空、无重复的对象 ID 列表。选择群组包含其后代，父子同时选中只绘制一次。跳过隐藏、完全透明、共享区及其他页对象。轮廓按页面变换后的毫米坐标以 0.01 mm 容差折线化，文字使用本机字形轮廓，注意返回的字体替换告警。不会改写文档。不同对象之间的重叠线条不会自动去重。
+
+- PLT 使用 HP-GL 单笔绝对坐标，左下角为页面原点，Y 向上，每毫米 40 单位。仅输出轮廓或中心线，无填充扫线、颜色、速度和功率指令。
+- WMF 使用带定位头的 3.0 格式，以图形外框定位，Y 向下。每英寸 2540 / 1270 / 1016 / 508 / 254 单位，按跨度选择可容纳的最高精度。白色和黑色填充均保留，先填充，再绘制独立轮廓。页面上的圆笔宽度小于 1 磅时按逻辑坐标量化，闭合路径用多边形，开放路径用折线。达到 1 磅（25.4/72 mm）或笔宽随方向变化时，按轮廓区域输出填充图形。设备可能分别执行填充与描边，生产前请核对实际走针路径。
+- 不支持图片、裁剪、半透明、缺字、无法转曲或路径溢出的文字。无可见轮廓、坐标超限或路径因量化无法维持开闭状态时拒绝写入。先核对目标软件导入的尺寸、方向、开口和内孔。生产设备互通需另行验证。

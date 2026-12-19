@@ -125,7 +125,7 @@ impl App {
     }
     fn exports_menu(&mut self, ui: &mut egui::Ui, s: &Snapshot, w: &mut BTreeMap<String, Value>) {
         let zh = self.chinese;
-        for format in ["svg", "png", "pdf", "cdr14", "cdr21"] {
+        for format in ["svg", "png", "pdf", "plt", "wmf", "cdr14", "cdr21"] {
             if button(ui, w, format, &format.to_uppercase(), !s.busy) {
                 self.file_action(s, format);
                 ui.close();

@@ -131,6 +131,7 @@ fn both_cdr_export_api_routes_reject_owned_transactions_then_release_save_lease_
     for format in [ExportFormat::Cdr14, ExportFormat::Cdr21] {
         let error = service
             .command(Command::Export {
+                object_ids: None,
                 document_id: "main".into(),
                 page_id: "page-1".into(),
                 format,

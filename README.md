@@ -17,7 +17,17 @@ Arranger 是一款开源、本地运行的二维矢量编辑器。你可以直�
 
 编辑中的文件保存为 `.arranger`。需要交付时，可以导出 PDF、SVG、PNG，或在兼容范围内与 CorelDRAW 交换 CDR 14 / 21 文件。
 
+## Mac 0.1.2 候选版 · Apple Silicon
+
+[下载 DMG](https://github.com/loaye1203/Arranger/raw/refs/heads/codex/macos-v0.1.2-rc1/delivery/macos/Arranger-v0.1.2-rc.1-macos-arm64.dmg) · [SHA-256 校验值](delivery/macos/SHA256SUMS.txt)
+
+打开镜像，将 Arranger.app 拖到“应用程序”。升级前请保存文档并退出旧版。此候选版使用本地临时签名，未经 Apple 公证。镜像附示例、接口手册和 JSON Schema。
+
+在“导出”菜单中选择 PLT 或 WMF，可输出当前页或仅输出选中对象。文字自动转曲。PLT 输出单笔轮廓，WMF 保留填充并按粗细输出画笔或轮廓。详见[打标接口](docs/AGENT_INTERFACE_MANUAL.md#二维打标导出)。生产设备尚未验证，使用前请核对尺寸和走线。
+
 ## Windows 0.1.2 候选版
+
+下列 Windows 候选包早于本次 Mac 打标更新。
 
 [下载安装包](https://github.com/loaye1203/Arranger/raw/refs/heads/codex/windows-v0.1.2-rc1/delivery/windows/Arranger-v0.1.2-rc.1-windows-x64-setup.exe) · [下载便携包](https://github.com/loaye1203/Arranger/raw/refs/heads/codex/windows-v0.1.2-rc1/delivery/windows/Arranger-v0.1.2-rc.1-windows-x64.zip) · [SHA-256](delivery/windows/SHA256SUMS.txt)
 
@@ -78,7 +88,7 @@ Arranger 是一款开源、本地运行的二维矢量编辑器。你可以直�
 2. 在「文件 → 打开」中选择 `samples/vector-study.arranger`，用底部的页码控件在两页之间切换。
 3. 修改一个对象，把自己的版本另存为 `.arranger`，再通过「导出 → PDF」输出两页。样稿目录附有对应的参考 PDF。
 
-Windows 程序未签名。Apple Silicon 的构建与打包脚本随源码提供，macOS 安装镜像待实机验收。
+Windows 程序未签名。Apple Silicon 的候选镜像见上方下载区。
 
 ## Agent 操作接口
 

@@ -399,7 +399,15 @@ impl Service {
                 let path=native::write_export(Path::new(&path),&data,overwrite)?;
                 Ok(json!({"path":path,"revision":s.revision,"document_hash":s.document_hash,"page_ids":pages,"page_count":pages.len(),"warnings":warnings}))
             }
-            Command::Export { document_id, page_id, format, path, overwrite, dpi } => {
+            Command::Export { document_id, page_id, format, path, overwrite, dpi, object_ids } => {
+                use crate::command::ExportFormat;
+                if matches!(format, ExportFormat::Plt | ExportFormat::Wmf) {
+                    let s = self.snapshot(&document_id)?;
+                    if s.busy { return Err(Error::new("DOCUMENT_BUSY", "Finish editing before marking export")); }
+                    let (path, warnings) = crate::marking::write(&s.document, &page_id, format, object_ids.as_deref(), Path::new(&path), overwrite)?;
+                    return Ok(json!({"path":path,"revision":s.revision,"document_hash":s.document_hash,"warnings":warnings}));
+                }
+                if object_ids.is_some() { return Err(Error::new("INVALID_SELECTION", "object_ids requires PLT or WMF")); }
                 if matches!(format, crate::command::ExportFormat::Cdr14 | crate::command::ExportFormat::Cdr21) {
                     return self.cdr_exchange(&document_id, |document| {
                         let mut renderer = self.renderer.lock().expect("renderer lock");

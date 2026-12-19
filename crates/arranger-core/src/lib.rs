@@ -5,6 +5,7 @@ pub mod clip;
 pub mod command;
 pub mod engine;
 pub mod error;
+mod marking;
 pub mod model;
 pub mod native;
 pub mod paint;

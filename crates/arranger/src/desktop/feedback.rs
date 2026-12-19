@@ -22,6 +22,22 @@ impl FileProblem {
         use super::{files::FileKind, tr};
         let read = matches!(kind, FileKind::Open | FileKind::Image);
         let (summary, hint) = match error.code.as_str() {
+            "MARKING_UNSUPPORTED" | "MARKING_ALPHA" => (
+                tr(zh, "打标对象含图片、裁剪或透明效果", "Images, clips or transparency in marking artwork"),
+                tr(zh, "请仅选择不透明的矢量对象。", "Select only opaque, unclipped vectors."),
+            ),
+            "MARKING_TEXT" => (
+                tr(zh, "文字无法完整转曲", "Incomplete text outlines"),
+                tr(zh, "请检查缺字、彩色字形或路径文字溢出。", "Check missing or color glyphs and text overflow."),
+            ),
+            "MARKING_EMPTY" | "INVALID_SELECTION" => (
+                tr(zh, "没有可导出的打标轮廓", "No marking contours to export"),
+                tr(zh, "请在当前页选择可见的矢量图形。", "Select visible vectors on this page."),
+            ),
+            "MARKING_RANGE" => (
+                tr(zh, "图形超出打标格式的精度或范围", "Geometry outside marking precision or range"),
+                tr(zh, "请检查微小轮廓或分批导出。", "Check tiny contours or export smaller selections."),
+            ),
             "DISK_CONFLICT" => (
                 tr(zh, "文件已被其他程序修改", "The file changed outside Arranger"),
                 tr(

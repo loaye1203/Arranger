@@ -1,0 +1,1 @@
+94103af369c77377d6843b37d62dbd5767d2b44fbd6b2f55b78167250ea39abb  Arranger-v0.1.2-rc.1-macos-arm64.dmg

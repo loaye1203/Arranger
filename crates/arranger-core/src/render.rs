@@ -407,6 +407,7 @@ impl Renderer {
             return crate::cdr::export21(doc, page_id, path, overwrite);
         }
         let extension = match format {
+            ExportFormat::Plt | ExportFormat::Wmf => return crate::marking::write(doc, page_id, format, None, path, overwrite),
             ExportFormat::Svg => "svg",
             ExportFormat::Png => "png",
             ExportFormat::Pdf => "pdf",
@@ -416,6 +417,7 @@ impl Renderer {
             return Err(Error::new("INVALID_PATH", format!("{extension} export requires a .{extension} path")));
         }
         let (data, warnings) = match format {
+            ExportFormat::Plt | ExportFormat::Wmf => unreachable!(),
             ExportFormat::Svg => (svg(doc, page_id)?.into_bytes(), self.warnings(doc)),
             ExportFormat::Png => {
                 let rendered = self.render(doc, page_id, dpi, None)?;

@@ -92,6 +92,7 @@ pub(super) struct FileDialog {
     pub error: String,
     pub replace: bool,
     pub all_pages: bool,
+    selection_only: bool,
     pub recover_backup: bool,
     pub recover_source: bool,
     pub choose_format: bool,
@@ -110,7 +111,7 @@ pub(super) struct FileDialog {
 impl FileDialog {
     fn new(kind: FileKind, path: &str) -> Self {
         let path = std::path::absolute(path).unwrap_or_else(|_| PathBuf::from(path));
-        let native_ready = !matches!(&kind,FileKind::Export(f)if matches!(f.as_str(),"cdr14"|"cdr21"|"pdf"|"print"));
+        let native_ready = !matches!(&kind,FileKind::Export(f)if matches!(f.as_str(),"cdr14"|"cdr21"|"pdf"|"print"|"plt"|"wmf"));
         Self {
             kind,
             directory: path.parent().unwrap_or(std::path::Path::new(".")).to_string_lossy().into_owned(),
@@ -118,6 +119,7 @@ impl FileDialog {
             error: String::new(),
             replace: false,
             all_pages: true,
+            selection_only: false,
             recover_backup: false,
             recover_source: false,
             choose_format: false,
@@ -379,7 +381,7 @@ impl App {
                 ));
                 continue;
             }
-            if self.finish_file(&FileKind::Open, path.clone(), false, true, false, source_backup, Default::default()) {
+            if self.finish_file(&FileKind::Open, path.clone(), false, true, false, source_backup, None, Default::default()) {
                 count += 1;
             } else {
                 self.file_open_errors.push(format!("{}: {}", path.display(), self.message));
@@ -464,6 +466,8 @@ impl App {
             "print"
                 | "save"
                 | "save_as"
+                | "plt"
+                | "wmf"
                 | "svg"
                 | "png"
                 | "pdf"
@@ -567,6 +571,7 @@ impl App {
                         true,
                         false,
                         false,
+                        None,
                         Default::default(),
                     ) && self.close_flow.is_none()
                     {
@@ -586,7 +591,7 @@ impl App {
                 d.pdf = Some(super::printing::PdfPlan::new(self.active.clone(), &snapshot, &self.page));
                 self.dialog = Some(d);
             }
-            "svg" | "png" => {
+            "svg" | "png" | "plt" | "wmf" => {
                 self.dialog = Some(FileDialog::new(
                     FileKind::Export(action.into()),
                     &PathBuf::from(&self.path).with_extension(action).to_string_lossy(),
@@ -634,6 +639,7 @@ impl App {
             dialog.all_pages,
             dialog.recover_backup,
             dialog.recover_source,
+            dialog.selection_only.then(|| self.selection.clone()),
             dialog.cdr_mode,
         )
     }
@@ -645,6 +651,7 @@ impl App {
         all_pages: bool,
         recover_backup: bool,
         recover_source: bool,
+        object_ids: Option<Vec<String>>,
         cdr_mode: arranger_core::cdr::ExportMode,
     ) -> bool {
         let snapshot = match self.service.snapshot(&self.active) {
@@ -790,6 +797,8 @@ impl App {
             FileKind::Export(format) => {
                 let print = format == "print";
                 let format = match format.as_str() {
+                    "plt" => ExportFormat::Plt,
+                    "wmf" => ExportFormat::Wmf,
                     "svg" => ExportFormat::Svg,
                     "pdf" | "print" => ExportFormat::Pdf,
                     "cdr14" => ExportFormat::Cdr14,
@@ -808,6 +817,7 @@ impl App {
                     }
                 } else {
                     Command::Export {
+                        object_ids,
                         document_id: self.active.clone(),
                         page_id: self.page.clone(),
                         format,
@@ -1119,6 +1129,11 @@ impl App {
                     ui.label(egui::RichText::new(&dialog.directory).small().color(MUTED));return;
                 }
                 let previous=format!("{:?}",dialog.kind);dialog.format_controls(ui,widgets,zh);if previous!=format!("{:?}",dialog.kind){clear_feedback=true;}
+                if let FileKind::Export(f) = &dialog.kind && matches!(f.as_str(),"plt"|"wmf") {
+                    ui.label(if f=="plt" {tr(zh,"PLT · 激光打标 · 仅走轮廓，文字转曲","PLT · Laser marking · Contours only, outlined text")} else {tr(zh,"WMF · 气动打标 · 矢量图形，文字转曲","WMF · Pneumatic marking · Vectors, outlined text")});
+                    let r=ui.add_enabled(!self.selection.is_empty(),egui::Checkbox::new(&mut dialog.selection_only,tr(zh,"仅导出选中对象（取消勾选导出当前页）","Selection only (unchecked exports current page)")));
+                    record_widget!(widgets,"dialog_selection_only".into(),rect(r.rect));
+                }
                 if let Some(plan)=&mut dialog.pdf{pdf_allowed=self.pdf_options(ui,plan,widgets);}
                 if let FileKind::Export(format)=dialog.kind.clone(){if matches!(format.as_str(),"cdr14"|"cdr21"){
                     let r=ui.checkbox(&mut dialog.all_pages,tr(zh,"全部页面","All pages"));record_widget!(widgets,"dialog_all_pages".into(),rect(r.rect));r.on_hover_text(tr(zh,"关闭后仅输出当前页；开启时保留共享区对象。","Turn off for the current page; all pages also preserves workspace objects."));

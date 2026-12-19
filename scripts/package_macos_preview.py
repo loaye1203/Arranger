@@ -17,7 +17,7 @@ from agent_interface import copy_interface, verify_interface
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_PATH = Path.home().resolve()
-BUILD_NUMBER = "372"
+BUILD_NUMBER = "391"
 VERSION = "0.1.2"
 
 
@@ -61,7 +61,7 @@ def build(output, offline):
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise SystemExit("Run on an Apple Silicon Mac with Xcode Command Line Tools")
     output.mkdir(parents=True, exist_ok=True)
-    image = output / f"Arranger-v{VERSION}-preview.1-macos-arm64.dmg"
+    image = output / f"Arranger-v{VERSION}-rc.1-macos-arm64.dmg"
     if image.exists():
         raise FileExistsError(image)
     with tempfile.TemporaryDirectory(dir=output) as scratch:

@@ -333,6 +333,7 @@ fn api_export_check_overwrite_and_schema_are_executable() {
     assert_eq!(result["result"]["can_save"], false);
     assert_eq!(result["result"]["interchange"]["can_export"], true);
     let command = || Command::Export {
+        object_ids: None,
         document_id: "main".into(),
         page_id: "page-1".into(),
         format: ExportFormat::Cdr14,
