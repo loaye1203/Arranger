@@ -7,7 +7,7 @@ version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
 publish = false
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 
 [workspace.dependencies]
 serde = { version = "=1.0.229", features = ["derive", "rc"] }

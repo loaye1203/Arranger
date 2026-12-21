@@ -13,7 +13,7 @@
   <a href="docs/images/arranger-workspace.png"><img src="docs/images/arranger-workspace.png" width="960" alt="Arranger 的 Windows 工作区，显示几何构图、左侧绘图工具、毫米标尺和右侧属性与对象面板"></a>
 </p>
 
-Arranger 是一款开源、本地运行的二维矢量编辑器。你可以直接在画布上绘制和排版，也可以在属性面板里按毫米输入位置与尺寸。每一页都有自己的尺寸，同一份文档可以同时包含图形、文字和图片。它适合制作需要按实际尺寸绘制的矢量图、图文版面和多页文档。
+Arranger 是一款源码公开、在本地运行的二维矢量编辑器。你可以直接在画布上绘制和排版，也可以在属性面板里按毫米输入位置与尺寸。每一页都有自己的尺寸，同一份文档可以同时包含图形、文字和图片。它适合制作需要按实际尺寸绘制的矢量图、图文版面和多页文档。
 
 编辑中的文件保存为 `.arranger`。需要交付时，可以导出 PDF、SVG、PNG，或在兼容范围内与 CorelDRAW 交换 CDR 14 / 21 文件。
 
@@ -96,5 +96,7 @@ cargo run --locked -p arranger -- describe
 
 ## 许可证
 
-项目自有源码采用 [MIT 许可证](https://github.com/loaye1203/Arranger/blob/main/LICENSE)。第三方组件、图标和内置界面字体的许可见 [NOTICE](https://github.com/loaye1203/Arranger/blob/main/NOTICE) 与 [第三方许可目录](https://github.com/loaye1203/Arranger/tree/main/docs/third-party-licenses)。
+项目自有源码采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](https://github.com/loaye1203/Arranger/blob/main/LICENSE)。该许可证不向 Anthropic, PBC 及第 2 条所列的其他排除方授予许可。其他用户仍可依照许可条款使用、修改、分发和商用。由于存在针对特定主体的限制，本项目不符合 OSI 的开源定义。
+
+已发布版本和安装包沿用各自随附的许可条款。第三方组件、图标和内置界面字体的许可见 [NOTICE](https://github.com/loaye1203/Arranger/blob/main/NOTICE) 与 [第三方许可目录](https://github.com/loaye1203/Arranger/tree/main/docs/third-party-licenses)。
 

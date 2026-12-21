@@ -1,6 +1,8 @@
 Arranger 0.1.0
 Copyright (c) 2026 Arranger contributors
-Project code is licensed under the MIT License in LICENSE.
+Project-owned code is licensed under the MIT + NO CLAUDE License (MITNC-1.0).
+See LICENSE for the exclusion of Anthropic, PBC and related parties.
+Previously distributed versions retain their accompanying license terms.
 
 This distribution uses third-party software. The project license does not
 replace the licenses of these components. Their copyright/license/notice
