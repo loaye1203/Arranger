@@ -45,6 +45,7 @@ def build(template, runtime, output):
     if output.exists():
         raise FileExistsError(output)
     payload = public_payload(template)
+    payload["LICENSE"] = (ROOT / "LICENSE").read_bytes()
     payload["NOTICE"] = (ROOT / "NOTICE").read_bytes()
     manifest = "docs/third-party-windows.json"
     payload[manifest] = (ROOT / manifest).read_bytes()

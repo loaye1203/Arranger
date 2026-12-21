@@ -8,6 +8,9 @@ pub(super) const PREFIX: &str = "arranger-clip-";
 pub(super) fn args(node: &Node) -> Result<BTreeMap<u32, Vec<u8>>> {
     Ok(super::write::arguments(&super::read::own_record(node, b"loda")?.data)?.1.into_iter().collect())
 }
+pub(super) fn optional_key(node: &Node) -> Result<Option<u32>> {
+    super::read::optional_own_record(node, b"spnd")?.map(|r| u32_at(&r.data, 0)).transpose()
+}
 pub(super) fn key(node: &Node) -> Result<u32> {
     u32_at(&super::read::own_record(node, b"spnd")?.data, 0)
 }
@@ -42,7 +45,7 @@ impl<'a> Links<'a> {
         let mut wrappers = BTreeMap::new();
         let mut ids = BTreeSet::new();
         for n in all(tree) {
-            if matches!(n.kind(), Some(b"obj " | b"grp ")) && !ids.insert(key(n)?) {
+            if matches!(n.kind(), Some(b"obj " | b"grp ")) && optional_key(n)?.is_some_and(|id| !ids.insert(id)) {
                 return Err(invalid("duplicate native object key"));
             }
             if n.kind() == Some(b"clpt") {

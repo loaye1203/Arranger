@@ -538,6 +538,11 @@ impl Document {
     fn group_bounds(&self, group: &Object, world: Affine, children: &Children<'_>, placement: bool) -> Result<Rect> {
         let mut bounds: Option<Rect> = None;
         for &child in children.get(group.id.as_str()).into_iter().flatten() {
+            // Whitespace-only runs have advance but no ink. The empty path's
+            // origin must not enlarge the group's bounds to the page origin.
+            if matches!(&child.geometry, Geometry::Text{content,..} if !content.is_empty() && content.bytes().all(|b| b==b' ')) {
+                continue;
+            }
             let local = Affine::new(child.transform) * Affine::translate((child.x_mm, child.y_mm));
             let child_world = world * local;
             let r = if matches!(child.geometry, Geometry::Group) {
