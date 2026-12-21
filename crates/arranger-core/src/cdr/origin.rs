@@ -3,6 +3,21 @@
 //! (254/300/600 DPI, three paper sizes); legacy14 uses the geometric centre.
 use super::{Result, binary::*, invalid, unsupported};
 
+/// Some legacy pages survive Save As 21 with a geometric centre. A
+/// missing page-local lgob alone is not sufficient: ordinary native text
+/// documents can omit it too. Only recognize the two verified configurations.
+pub(super) fn import_origin(config: &[u8], size: [f64; 2], modern: bool, page: &Node) -> Result<[f64; 2]> {
+    let grid = paper(config, size, modern)?;
+    let local = page.children.as_deref().unwrap_or_default().iter().any(|n| n.kind() == Some(b"lgob"));
+    if modern && !local && config.get(831..835) == Some(&[0; 4])
+        && matches!(config.get(1083..1087), Some([2 | 4, 1, 0, 0]))
+    {
+        Ok([size[0] / 2., size[1] / 2.])
+    } else {
+        Ok(grid)
+    }
+}
+
 pub(super) fn paper(config: &[u8], size: [f64; 2], modern: bool) -> Result<[f64; 2]> {
     if !modern {
         return Ok([size[0] / 2., size[1] / 2.]);
@@ -130,6 +145,24 @@ pub(super) fn upgrade(nodes: &mut [Node], config: &[u8], default: [f64; 2]) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_page_origin_does_not_replace_pixel_grid_for_modern_pages() {
+        let mut config = vec![0; 1100];
+        for i in [716,720,736,740] { set32(&mut config, i, 11811024).unwrap(); }
+        for i in [724,728,732,744] { set32(&mut config, i, 1).unwrap(); }
+        let size = [210.,297.];
+        let page = Node::list(b"page",vec![]);
+        let local = Node::list(b"page",vec![Node::list(b"lgob",vec![])]);
+        let grid = paper(&config,size,true).unwrap();
+        for mode in [258,260] {
+            set32(&mut config,1083,mode).unwrap();
+            assert_eq!(import_origin(&config,size,true,&page).unwrap(),[105.,148.5]);
+            assert_eq!(import_origin(&config,size,true,&local).unwrap(),grid);
+        }
+        set32(&mut config,831,50000).unwrap();
+        assert_eq!(import_origin(&config,size,true,&page).unwrap(),grid);
+    }
+
     #[test]
     fn actual_dpi_fields_bind_all_eighteen_controls_without_constant_offsets() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

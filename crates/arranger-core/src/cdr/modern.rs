@@ -27,6 +27,13 @@ fn number(value: &Value, key: &str, default: f64) -> Result<f64> {
 }
 fn neutral(value: &Value, constants: &[(&str, &str)], dynamic: &[&str]) -> Result<()> {
     for (key, v) in object(value)? {
+        // Corel writes both an unset screen and the default 45°/60 lpi
+        // screen on process paints. Custom screening remains unsupported.
+        if key == "screenSpec" && v.as_str() == Some("0,0,0,0,0")
+            && constants.iter().any(|&(name, _)| name == "screenSpec")
+        {
+            continue;
+        }
         if dynamic.contains(&key.as_str()) {
             continue;
         }
@@ -129,6 +136,23 @@ fn retain_channels(prior: &str, candidate: String) -> Result<String> {
     };
     Ok(if same { prior.into() } else { candidate })
 }
+// A USER process paint may carry an identifier even when the native
+// fill table independently gives the same channels. Never resolve a named
+// color by its UUID or let it override disagreeing channel values.
+fn process_fill(text: &str, prior: &str) -> Result<String> {
+    if let Some((prefix, id)) = text.rsplit_once(',') {
+        if id.len() == 36 && id != "00000000-0000-0000-0000-000000000000"
+            && id.bytes().enumerate().all(|(i,b)| if matches!(i,8|13|18|23) {b==b'-'} else {b.is_ascii_hexdigit()})
+        {
+            let candidate = color(&format!("{prefix},00000000-0000-0000-0000-000000000000"))?;
+            if retain_channels(prior, candidate)? == prior {
+                return Ok(prior.into());
+            }
+            return Err(unsupported(format!("identified process fill differs from native paint {prior}")));
+        }
+    }
+    color(text)
+}
 fn fill(value: &Value, prior: &str) -> Result<String> {
     neutral(
         value,
@@ -142,7 +166,7 @@ fn fill(value: &Value, prior: &str) -> Result<String> {
             |v| {
                 retain_channels(
                     prior,
-                    color(v.as_str().ok_or_else(|| invalid("native21 primary color is not a string"))?)?,
+                    process_fill(v.as_str().ok_or_else(|| invalid("native21 primary color is not a string"))?, prior)?,
                 )
             },
         ),
@@ -370,12 +394,19 @@ pub(super) struct Text {
     pub style: Style,
     pub layout: TextLayoutOptions,
     pub tracking: i32,
+    pub independent_word: bool,
+    pub runs: Vec<(String, String)>,
     pub matrix: [f64; 6],
     pub frame: Option<[i32; 4]>,
     pub column_width: Option<i32>,
     pub path: Option<super::path_text::Options>,
 }
+#[cfg(test)]
 fn format(value: &Value, language: &str, area: bool, base_style: &Style) -> Result<Format> {
+    resolve_format(value, language, area, base_style, &mut false, false)
+}
+fn resolve_format(value: &Value, language: &str, area: bool, base_style: &Style,
+    independent_word: &mut bool, check_content: bool) -> Result<Format> {
     let c = value.get("character").ok_or_else(|| unsupported("native21 character defaults missing"))?;
     // Retained14-origin Corel21 stories explicitly serialize the neutral
     // liga=0 field. No nonzero or additional OpenType override is admitted.
@@ -572,7 +603,10 @@ fn format(value: &Value, language: &str, area: bool, base_style: &Style) -> Resu
         return Err(unsupported("native21 tracking outside range"));
     }
     if !super::typography::represented_word_tracking(tracking as i32, number(p, "interWordSpacing", 1_000_000.)?) {
-        return Err(unsupported("native21 independent word spacing is not represented"));
+        if !check_content {
+            return Err(unsupported("native21 independent word spacing is not represented"));
+        }
+        *independent_word = true;
     }
     if !super::typography::represented_language_tracking(tracking as i32, number(p, "interLangSpacing", 0.)?) {
         return Err(unsupported("native21 independent inter-language spacing is not represented"));
@@ -644,10 +678,10 @@ pub(super) fn text(
     // Windows148's eight actual14-origin diagnostic documents are genuine
     // CDR21 containers with1500 in the story header, but the complete modern
     // UTF8/64-bit story payload. Do not switch JSON encodings from that scalar
-    // or admit unmeasured area/plain-text1500 profiles. All remaining bounds,
+    // or admit unmeasured area profiles. All remaining bounds,
     // effects, style, relation, cache and complete-trailer checks still apply.
-    if story_version == 1500 && (area || path.is_none()) {
-        return Err(unsupported("native21 retained1500 story is measured only for artistic fitted text"));
+    if story_version == 1500 && area {
+        return Err(unsupported("native21 retained1500 area story is unsupported"));
     }
     let mut frame_style = json!({});
     let frame = if area {
@@ -678,7 +712,10 @@ pub(super) fn text(
         return Err(unsupported("native21 multiline path text unsupported"));
     }
     let mut parts = vec![];
-    let mut uniform = None;
+    let mut independent_word = false;
+    let mut uniform: Option<Format> = None;
+    let single = !area && count == 1 && path.is_none();
+    let mut starts: Vec<(String, usize)> = Vec::new();
     let mut latin_override = false;
     let mut column_width = None;
     for _ in 0..count {
@@ -723,7 +760,7 @@ pub(super) fn text(
                 }
                 column_width = Some(width);
             }
-            let resolved = format(&value, &language, area, base_style)?;
+            let resolved = resolve_format(&value, &language, area, base_style, &mut independent_word, !area && path.is_none())?;
             // SDK-verified regular CFF artistic SaveAs21 uses exactlye4 and
             // an empty character override. No other flag combination or
             // undeclared font can use this bounded profile.
@@ -765,7 +802,7 @@ pub(super) fn text(
                 && !scalar_regular
                 && !native_unicode_regular
             {
-                return Err(unsupported("native21 character style flags unsupported"));
+                return Err(unsupported(format!("native21 character style flags {flag:x} unsupported ({language})")));
             }
             latin_override |= native_latin_edit && !scalar_regular;
             formats.push(resolved);
@@ -784,10 +821,13 @@ pub(super) fn text(
         let mut pos = 0;
         let mut units = vec![];
         let mut check = |f: &Format| -> Result<()> {
-            if uniform.as_ref().is_some_and(|a| a != f) {
-                return Err(unsupported("mixed native21 character/paragraph formatting is not represented"));
+            if let Some(first) = &uniform {
+                if first != f && !(single && first == &Format { font: first.font.clone(), ..f.clone() }) {
+                    return Err(unsupported("mixed native21 character/paragraph formatting is not represented"));
+                }
+            } else {
+                uniform = Some(f.clone());
             }
-            uniform = Some(f.clone());
             Ok(())
         };
         if n == 0 {
@@ -796,7 +836,12 @@ pub(super) fn text(
         for raw in descriptions.chunks_exact(8) {
             let d = u64::from_le_bytes(raw.try_into().unwrap());
             let index = ((d as u32 >> 16) / 2) as usize;
-            check(formats.get(index).ok_or_else(|| invalid("native21 style index missing"))?)?;
+            let current = formats.get(index).ok_or_else(|| invalid("native21 style index missing"))?;
+            check(current)?;
+            if single && starts.last().is_none_or(|(font, _)| *font != current.font) {
+                if starts.len() >= 256 { return Err(unsupported("too many mixed text runs")); }
+                starts.push((current.font.clone(), units.len()));
+            }
             super::text_units::decode(d, encoded, &mut pos, &mut units)?;
         }
         if marker == 1 {
@@ -815,13 +860,18 @@ pub(super) fn text(
     if content.chars().any(|c| c.is_control() && c != '\n') {
         return Err(unsupported("native21 tabs/control characters not represented"));
     }
+    if independent_word && (content.is_empty() || content.chars().any(char::is_whitespace)) {
+        return Err(unsupported("native21 independent word spacing is not represented"));
+    }
     if latin_override && !content.is_ascii() {
         return Err(unsupported("native21 regular override profile is measured only for ASCII point text"));
     }
     if column_width == Some(0) && !content.is_empty() {
         return Err(unsupported("native21 zero-width column is only represented for empty artistic text"));
     }
+    let runs = super::read::split_runs(&content, starts)?;
     Ok(Text {
+        runs,
         content,
         font: f.font,
         size: f.size,
@@ -833,6 +883,7 @@ pub(super) fn text(
             line_height_mm: f.leading,
         },
         tracking: f.tracking,
+        independent_word,
         matrix,
         frame,
         column_width,
@@ -1324,6 +1375,17 @@ mod tests {
         value["paragraph"]["interLangSpacing"] = json!("0");
         assert!(format(&value, "ENU", false, &Style::default()).is_ok());
     }
+    #[test]
+    fn process_identifiers_require_matching_native_channels_and_no_custom_screen() {
+        let id = "01234567-1234-1234-1234-0123456789ab";
+        let mut v = json!({"type":"1", "primaryColor":format!("CMYK255,USER,0,0,0,0,100,{id}"),"screenSpec":"0,0,0,0,0"});
+        assert_eq!(fill(&v, "cmyk(0,0,0,0)").unwrap(), "cmyk(0,0,0,0)");
+        assert!(fill(&v, "cmyk(0,0,0,100)").is_err());
+        v["screenSpec"] = json!("0,0,100,20,0");
+        assert!(fill(&v, "cmyk(0,0,0,0)").is_err());
+        assert!(process_fill(&format!("CMYK,USER,0,0,0,0,50,{id}"), "cmyk(0,0,0,0)").is_err());
+    }
+
     #[test]
     fn actual_cmyk255_and_cff_style_profiles_reject_other_channels_and_flags() {
         assert_eq!(

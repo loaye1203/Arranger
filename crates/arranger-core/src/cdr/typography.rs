@@ -218,7 +218,13 @@ impl Tables {
         self.styles.push(values.into_iter().flat_map(u32::to_le_bytes).collect());
         Ok(key)
     }
+    #[cfg(test)]
     pub fn point_options(&self, style: &[u8], profile: &Self) -> Result<(Option<f64>, i32)> {
+        let (leading, tracking, independent) = self.point_metrics(style, profile)?;
+        if independent { return Err(unsupported("independent native word spacing is not represented")); }
+        Ok((leading, tracking))
+    }
+    pub fn point_metrics(&self, style: &[u8], profile: &Self) -> Result<(Option<f64>, i32, bool)> {
         if u32_at(style, 0)? != 2 {
             return Err(unsupported("point text requires regular artistic paragraph defaults"));
         }
@@ -243,9 +249,7 @@ impl Tables {
         if !(-1_000_000..=20_000_000).contains(&tracking) {
             return Err(unsupported("point tracking outside supported native range"));
         }
-        if !represented_word_tracking(tracking, i32_at(interval, 20)? as f64) {
-            return Err(unsupported("independent native word spacing is not represented"));
-        }
+        let independent = !represented_word_tracking(tracking, i32_at(interval, 20)? as f64);
         if !represented_language_tracking(tracking, i32_at(interval, 16)? as f64) {
             return Err(unsupported("independent native inter-language spacing is not represented"));
         }
@@ -258,7 +262,7 @@ impl Tables {
                 ));
             }
         };
-        Ok((leading, tracking))
+        Ok((leading, tracking, independent))
     }
 
     pub fn area_options(&self, style: &[u8], profile: &Self) -> Result<(TextAlign, f64, i32)> {

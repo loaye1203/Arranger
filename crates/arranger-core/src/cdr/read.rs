@@ -255,7 +255,7 @@ struct TextStyle {
     dy: i32,
     align: u32,
     area: Option<(TextAlign, f64, i32)>,
-    point: Option<(Option<f64>, i32)>,
+    point: Option<(Option<f64>, i32, bool)>,
 }
 fn defaults(data: &[u8]) -> Result<BTreeMap<u32, TextStyle>> {
     let mut c = Cursor::new(bytes(data, 4, data.len().saturating_sub(4))?);
@@ -335,7 +335,7 @@ fn defaults(data: &[u8]) -> Result<BTreeMap<u32, TextStyle>> {
             .styles
             .iter()
             .find(|r| u32_at(r, 4).ok() == Some(key))
-            .and_then(|row| table.point_options(row, &area_profile).ok());
+            .and_then(|row| table.point_metrics(row, &area_profile).ok());
         style.area = table
             .styles
             .iter()
@@ -347,6 +347,28 @@ fn defaults(data: &[u8]) -> Result<BTreeMap<u32, TextStyle>> {
     }
     Ok(styles)
 }
+// For unspaced CJK, independent word spacing has no visible targets.
+// Resolve small font-metric differences through the inter-character gaps,
+// never by moving the baseline or stretching the glyphs.
+fn refine_point_tracking(doc: &Document, object: &mut Object) -> Result<()> {
+    let mut probe = object.clone();
+    probe.parent_id = None;
+    let Geometry::Text { content, .. } = &probe.geometry else { return Ok(()) };
+    let gaps = content.chars().count().saturating_sub(1);
+    if gaps == 0 { return Ok(()) }
+    let layout = crate::text::layout(doc, &probe)?;
+    let Some(ink) = layout.ink_bounds else { return Ok(()) };
+    let target = object.width_mm / object.transform[0];
+    let delta = target - ink.width();
+    if delta.abs() > target * 0.002 || layout.missing_glyphs || !layout.warnings.is_empty() {
+        return Ok(());
+    }
+    if let Geometry::Text { layout, .. } = &mut object.geometry {
+        layout.letter_spacing_mm += delta / gaps as f64;
+    }
+    Ok(())
+}
+
 // Preserve the native z-order by expanding only after all parent indices resolve.
 struct MixedLine {
     runs: Vec<(String,String)>,
@@ -395,6 +417,19 @@ fn expand_lines(doc:&mut Document, mut lines:BTreeMap<String,MixedLine>, ids:&mu
     }
     Ok(())
 }
+pub(super) fn split_runs<T: Clone>(content: &str, starts: Vec<(T, usize)>) -> Result<Vec<(T, String)>> {
+    if starts.len() < 2 { return Ok(Vec::new()); }
+    let units: Vec<_> = content.encode_utf16().collect();
+    let mut runs = Vec::with_capacity(starts.len());
+    for (i, (font, start)) in starts.iter().enumerate() {
+        let end = starts.get(i + 1).map_or(units.len(), |r| r.1);
+        let slice = units.get(*start..end).ok_or_else(|| invalid("invalid font run range"))?;
+        let text = String::from_utf16(slice).map_err(|_| invalid("font change inside UTF16 pair"))?;
+        runs.push((font.clone(), text));
+    }
+    Ok(runs)
+}
+
 fn artistic(
     data: &[u8],
     area: bool,
@@ -578,14 +613,7 @@ fn artistic(
     if c.at != data.len() {
         return Err(unsupported("unknown native text trailer"));
     }
-    let mut spans=vec![];
-    if runs.len()>1 {
-        let units:Vec<_>=parts[0].encode_utf16().collect();
-        for (i,&(font,start)) in runs.iter().enumerate() {
-            let end=runs.get(i+1).map_or(units.len(),|r|r.1);
-            spans.push((font,String::from_utf16(&units[start..end]).map_err(|_|invalid("font change inside UTF16 pair"))?));
-        }
-    }
+    let spans = if single { split_runs(&parts[0], runs)? } else { vec![] };
     Ok((
         parts.join("\n").replace("\r\n", "\n").replace('\r', "\n"),
         used.ok_or_else(|| unsupported("empty native text style is unresolved"))?,
@@ -922,6 +950,7 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
         super::local_data::values(&tree, &owned_definitions)?.into_iter().map(|(id, _)| id).collect()
     };
     let mut mixed_lines = BTreeMap::new();
+    let mut independent_spacing = false;
     let mut doc = Document::new(document_id.into(), w, h)?;
     let mut ids = BTreeSet::new();
     let mut native_static_seen = BTreeSet::new();
@@ -931,7 +960,7 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
     doc.pages = pages;
     for scene in &scenes {
         let page = scene.node;
-        let [ox, oy] = super::origin::paper(&configs[0].data, scene.size, modern)?;
+        let [ox, oy] = super::origin::import_origin(&configs[0].data, scene.size, modern, page)?;
         let owner = &scene.page_id;
         let mut native_objects = vec![];
         links.scene(page.children.as_deref().unwrap_or_default(), None, &mut native_objects, 0)?;
@@ -950,9 +979,12 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
                 None
             };
             let is_clip = !group && super::clipping::reference(node)?.is_some();
-            // Ordinary legacy shapes can omit spnd. Never invent a relation key.
-            let native_key = if modern || is_clip {
-                Some(super::clipping::key(node)?)
+            // Ordinary CDR14 and CDR21 shapes can omit spnd. Never invent a relation key.
+            let flags = flags(node)?;
+            let native_key = if is_clip || flags & 5 != 0 {
+                Some(super::clipping::key(node).map_err(|e| invalid(format!(
+                    "page {owner}, object {} (kind {kind}): {}", index + 1, e.message
+                )))?)
             } else {
                 super::clipping::optional_key(node)?
             };
@@ -961,7 +993,6 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
                 None => 0,
             };
             let path_key = || native_key.ok_or_else(|| invalid("missing spnd for path text"));
-            let flags = flags(node)?;
             let alpha = args.get(&8000).map(|v| super::opacity::read_effect(v, &fills, modern)).transpose()?;
             if let Some(effect) = alpha {
                 if group && effect.scope != 2 {
@@ -984,8 +1015,8 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
             // SaveAs14 writes 16016=1 for the already-hidden non-group objects.
             // Do not accept another value, or the marker on a visible object.
             let hidden_marker = |k: u32, v: &[u8]| k == 16016 && !group && flags & 0x100 != 0 && v == [1, 0, 0, 0];
-            // Observed SaveAs14 markers on ordinary groups and curves only.
-            let legacy_marker = |k: u32, v: &[u8]| !modern && (group || kind == 3) && match k {
+            // Observed CorelDRAW markers on ordinary groups and curves only.
+            let legacy_marker = |k: u32, v: &[u8]| (group || kind == 3) && match k {
                 19170 => v == [1,0,0,0,1,0,0,0,0,0,0,0],
                 15000 => group && v == [1,0,0,0],
                 40002 => !group && v == [0,254,255,3],
@@ -1012,7 +1043,9 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
             // Actual identity-v14-edited SaveAs14 adds 0x40 without changing own state.
             // Verified Corel uniform artistic text gains bit 0x01000000 on save.
             // Its frame, typography and contents are still validated by artistic().
-            let text_flag = if !group && matches!(kind, 4 | 6) { 0x01000000 } else { 0 };
+            let outlined_text = kind == 3 && args.contains_key(&14001) && args.contains_key(&19170)
+                && optional_own_record(node, b"txsm")?.is_none();
+            let text_flag = if !group && (matches!(kind, 4 | 6) || outlined_text) { 0x01000000 } else { 0 };
             // Actual122 Corel-created affine reference groups carry10000880.
             // Admit this complete measured group profile, not arbitrary flag bits.
             if is_clip != (flags & 0x100000 != 0)
@@ -1152,6 +1185,8 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
             let height;
             let geometry;
             let mut area_tracking = None;
+            let mut fit_tracking = false;
+            let mut font_runs = Vec::new();
             match kind {
                 1 | 2 => {
                     let modern_rect = if modern && kind == 1 { Some(super::modern::rectangle(g)?) } else { None };
@@ -1254,7 +1289,12 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
                         height = ((i32_at(bbox, 4)? as f64 - i32_at(bbox, 12)? as f64) / 10000.).abs().max(0.0001);
                     }
                     style = t.style;
+                    font_runs = t.runs;
                     area_tracking = Some(t.tracking);
+                    independent_spacing |= t.independent_word;
+                    fit_tracking = t.independent_word && t.layout.align == TextAlign::Left
+                        && a > 0. && d > 0. && b == 0. && c == 0. && style.stroke == "none"
+                        && t.content.chars().all(|ch| matches!(ch, '一'..='鿿' | '！'..='～'));
                     geometry = Geometry::Text {
                         content: t.content,
                         font_family: t.font,
@@ -1307,8 +1347,14 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
                     } else {
                         transform[4] -= transform[2] * s.size;
                         transform[5] -= transform[3] * s.size;
-                        let (leading, tracking) =
+                        let (leading, tracking, independent_word) =
                             s.point.ok_or_else(|| unsupported("unresolved point paragraph layout"))?;
+                        if independent_word && (path_flags != 0 || content.is_empty() || content.chars().any(char::is_whitespace)) {
+                            return Err(unsupported("independent native word spacing is not represented"));
+                        }
+                        independent_spacing |= independent_word;
+                        fit_tracking = independent_word && s.align <= 1 && a > 0. && d > 0. && b == 0. && c == 0.
+                            && style.stroke == "none" && content.chars().all(|ch| matches!(ch, '一'..='鿿' | '！'..='～'));
                         area_tracking = Some(tracking);
                         let bbox = &node.find(b"bbox")?.data;
                         width = ((i32_at(bbox, 8)? as f64 - i32_at(bbox, 0)? as f64) / 10000.).abs().max(0.0001);
@@ -1324,15 +1370,10 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
                             letter_spacing_mm: 0.,
                         }
                     };
-                    if !spans.is_empty() {
-                        if native_matrix[0]!=1. || native_matrix[4]!=1. || b!=0. || c!=0. || alpha.is_some() || style.stroke!="none" || s.align>1 || parent_id.is_some() || content.chars().any(|ch|!matches!(ch,' '..='~'|'一'..='鿿')) {
-                            return Err(unsupported("mixed fonts require plain horizontal Latin/CJK point text"));
-                        }
-                        let runs=spans.into_iter().map(|(key,text)|Ok((fonts.get(&key).ok_or_else(||unsupported("unresolved run font"))?.clone(),text))).collect::<Result<Vec<_>>>()?;
-                        let bbox=&own_record(node,b"bbox")?.data;
-                        let bounds=kurbo::Rect::new(ox+i32_at(bbox,0)? as f64/10000.,oy-i32_at(bbox,4)? as f64/10000.,ox+i32_at(bbox,8)? as f64/10000.,oy-i32_at(bbox,12)? as f64/10000.);
-                        mixed_lines.insert(id.clone(),MixedLine{runs,bounds});
-                    }
+                    font_runs = spans.into_iter().map(|(key, text)| {
+                        let font = fonts.get(&key).ok_or_else(|| unsupported("unresolved run font"))?;
+                        Ok((font.clone(), text))
+                    }).collect::<Result<Vec<_>>>()?;
                     geometry =
                         Geometry::Text { content, font_family: font, font_size_mm: s.size, text_path: None, layout };
                 }
@@ -1372,6 +1413,21 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
                     return Err(unsupported("native scoped paint alpha requires a vector or text story"));
                 }
                 super::opacity::apply_part(&mut style, effect)?;
+            }
+            if !font_runs.is_empty() {
+                let Geometry::Text { content, layout, .. } = &geometry else { unreachable!() };
+                if a != 1. || d != 1. || b != 0. || c != 0. || alpha.is_some() || style.stroke != "none"
+                    || layout.align != TextAlign::Left || parent_id.is_some()
+                    || content.chars().any(|ch| !matches!(ch, ' '..='~' | '一'..='鿿' | '！'..='～'))
+                {
+                    return Err(unsupported("mixed fonts require plain horizontal Latin/CJK point text"));
+                }
+                let bbox = &own_record(node, b"bbox")?.data;
+                let bounds = kurbo::Rect::new(
+                    ox + i32_at(bbox, 0)? as f64 / 10000., oy - i32_at(bbox, 4)? as f64 / 10000.,
+                    ox + i32_at(bbox, 8)? as f64 / 10000., oy - i32_at(bbox, 12)? as f64 / 10000.,
+                );
+                mixed_lines.insert(id.clone(), MixedLine { runs: font_runs, bounds });
             }
             let mut object = Object {
                 id,
@@ -1445,6 +1501,9 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
                         layout.letter_spacing_mm = spacing;
                     }
                 }
+            }
+            if fit_tracking {
+                refine_point_tracking(&doc, &mut object)?;
             }
             let shift = super::typography::point_anchor_shift(&doc, &object)?;
             object.transform[4] -= object.transform[0] * shift;
@@ -1562,6 +1621,10 @@ fn decode_charts(data: &[u8], document_id: &str, source_charts: bool) -> Result<
             if modern { 21 } else { 14 }
         ),
     )];
+    if independent_spacing {
+        warnings.push(Notice::new("CDR_UNUSED_WORD_SPACING",
+            "Unspaced point text imported with character tracking. Independent word spacing will not be restored if spaces are added."));
+    }
     if !mixed_lines.is_empty() {
         expand_lines(&mut doc,mixed_lines,&mut ids)?;
         doc.validate()?;
@@ -1825,6 +1888,42 @@ mod native_identity {
 #[cfg(test)]
 mod legacy_import_tests {
     use super::*;
+
+    #[test]
+    fn ordinary_objects_without_keys_import_in_both_versions() {
+        let mut doc = Document::new("test".into(), 210., 297.).unwrap();
+        doc.objects.push(serde_json::from_value(serde_json::json!({
+            "id":"shape","page_id":"page-1","x_mm":12.,"y_mm":15.,"width_mm":40.,"height_mm":20.,
+            "geometry":{"kind":"rect","radius_mm":0.}
+        })).unwrap());
+        for encode in [crate::cdr::encode_document, crate::cdr::encode_document21] {
+            let mut native = read_native(&encode(&doc).unwrap().0).unwrap();
+            fn remove_keys(nodes: &mut Vec<Node>) {
+                nodes.retain(|n| n.tag != *b"spnd");
+                for node in nodes {
+                    if let Some(children) = &mut node.children { remove_keys(children); }
+                }
+            }
+            remove_keys(&mut native.nodes);
+            let bytes = if native.version == 1400 {
+                super::super::binary::write(&native.nodes).unwrap()
+            } else {
+                super::super::binary::repack21(&native).unwrap()
+            };
+            let (actual, _) = decode(&bytes, "test").unwrap();
+            assert_eq!(actual.objects.len(), 1);
+            let bounds = actual.bounds(&actual.objects[0]).unwrap();
+            for (x, expected) in bounds.into_iter().zip([12., 15., 40., 20.]) {
+                assert!((x - expected).abs() < 0.0001);
+            }
+        }
+    }
+
+    #[test]
+    fn runs_keep_utf16_boundaries() {
+        assert!(split_runs("A😀B", vec![(1,0), (2,2)]).is_err());
+        assert_eq!(split_runs("A😀B", vec![(1,0), (2,3)]).unwrap()[0].1, "A😀");
+    }
 
     #[test]
     fn missing_stream_keys_are_optional_only_for_unlinked_shapes() {
