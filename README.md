@@ -1,5 +1,14 @@
 <h1 align="center">Arranger</h1>
 
+> [!IMPORTANT]
+> **[MITNC-1.0 · MIT + NO CLAUDE](LICENSE)**
+>
+> 本项目不向 Anthropic 及许可证第 2 条列明的其他主体授权。独立用户仍可依照条款使用、修改、分发和商用。
+>
+> Anthropic [宣布](https://www.anthropic.com/news/expanding-safeguards-ai-research)将从下一代 Claude Opus 起限制公众使用该模型开展大语言模型预训练研究，却对自家内部研究模型豁免。
+>
+> **我们反对这种双重标准。安全规则也该约束制定规则的人。**
+
 <p align="center"><strong>用毫米绘图，为多页文档排版。</strong></p>
 
 <p align="center">
