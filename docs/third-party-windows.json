@@ -53,7 +53,7 @@
     {
       "name": "arranger",
       "version": "0.1.2",
-      "license": "MIT",
+      "license": "LicenseRef-MITNC-1.0",
       "repository": null,
       "selected_license_if_fallback": null,
       "notice_source": "crate package",
@@ -64,9 +64,9 @@
     {
       "name": "arranger-core",
       "version": "0.1.2",
-      "license": "MIT",
+      "license": "LicenseRef-MITNC-1.0",
       "repository": null,
-      "selected_license_if_fallback": "MIT",
+      "selected_license_if_fallback": "LicenseRef-MITNC-1.0",
       "notice_source": "project LICENSE",
       "files": [
         "third-party-licenses/arranger-core-0.1.2/LICENSE"
